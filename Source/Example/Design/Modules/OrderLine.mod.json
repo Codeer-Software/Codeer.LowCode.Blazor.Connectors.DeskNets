@@ -1,0 +1,108 @@
+{
+  "Name": "OrderLine",
+  "Fields": [
+    {
+      "JsonFieldSettings": {
+        "JsonNodes": [
+          {
+            "Key": "商品コード"
+          },
+          {
+            "Key": "品名"
+          },
+          {
+            "Key": "数量",
+            "NodeType": "Number"
+          },
+          {
+            "Key": "単価",
+            "NodeType": "Number"
+          },
+          {
+            "Key": "金額"
+          }
+        ]
+      },
+      "Name": "Json",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.JsonFieldDesign"
+    },
+    {
+      "SearchCondition": {
+        "LimitCount": 50,
+        "ModuleName": "Product"
+      },
+      "ValueVariable": "ProductCode.Value",
+      "DisplayTextVariable": "ProductName.Value",
+      "DbColumn": "商品コード",
+      "DisplayName": "商品コード",
+      "Name": "ProductCode",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SelectFieldDesign"
+    },
+    {
+      "DbColumn": "品名",
+      "DisplayName": "品名",
+      "Name": "ItemName",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.TextFieldDesign"
+    },
+    {
+      "DbColumn": "数量",
+      "DisplayName": "数量",
+      "Name": "Quantity",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.NumberFieldDesign"
+    },
+    {
+      "DbColumn": "単価",
+      "DisplayName": "単価",
+      "Name": "UnitPrice",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.NumberFieldDesign"
+    },
+    {
+      "DbColumn": "金額",
+      "DisplayName": "金額",
+      "Name": "Amount",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.TextFieldDesign"
+    }
+  ],
+  "ListLayouts": {
+    "": {
+      "Elements": [
+        [
+          {
+            "FieldName": "ProductCode",
+            "Width": 160,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "ItemName",
+            "Width": 220,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "Quantity",
+            "Width": 100,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "UnitPrice",
+            "Width": 120,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "Amount",
+            "Width": 120,
+            "CanUserSort": false,
+            "IsViewOnly": true
+          }
+        ]
+      ]
+    }
+  },
+  "SearchLayouts": {
+    "": {
+      "Layout": {
+        "Name": "",
+        "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SearchGridLayoutDesign"
+      }
+    }
+  }
+}

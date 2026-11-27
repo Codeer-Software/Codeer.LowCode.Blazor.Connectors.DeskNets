@@ -1,0 +1,72 @@
+{
+  "Name": "PriceHistoryLine",
+  "Fields": [
+    {
+      "JsonFieldSettings": {
+        "JsonNodes": [
+          {
+            "Key": "applied_on",
+            "NodeType": "Date"
+          },
+          {
+            "Key": "price",
+            "NodeType": "Number"
+          },
+          {
+            "Key": "note"
+          }
+        ]
+      },
+      "Name": "Json",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.JsonFieldDesign"
+    },
+    {
+      "DbColumn": "applied_on",
+      "DisplayName": "適用日",
+      "Name": "AppliedOn",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.DateFieldDesign"
+    },
+    {
+      "DbColumn": "price",
+      "DisplayName": "価格",
+      "Name": "Price",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.NumberFieldDesign"
+    },
+    {
+      "DbColumn": "note",
+      "DisplayName": "備考",
+      "Name": "Note",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.TextFieldDesign"
+    }
+  ],
+  "ListLayouts": {
+    "": {
+      "Elements": [
+        [
+          {
+            "FieldName": "AppliedOn",
+            "Width": 150,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "Price",
+            "Width": 120,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "Note",
+            "CanUserSort": false
+          }
+        ]
+      ]
+    }
+  },
+  "SearchLayouts": {
+    "": {
+      "Layout": {
+        "Name": "",
+        "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SearchGridLayoutDesign"
+      }
+    }
+  }
+}

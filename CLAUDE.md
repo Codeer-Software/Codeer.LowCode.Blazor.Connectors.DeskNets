@@ -1,0 +1,309 @@
+# Codeer.LowCode.Blazor.Connectors.DeskNets - Project Guide
+
+## プロジェクト概要
+
+Codeer.LowCode.Blazor (CLB) のモジュールを desknet's NEO の AppSuite のアプリに結び付けるコネクター。
+NuGet パッケージ `Codeer.LowCode.Blazor.Connectors.DeskNets.Server` / `Codeer.LowCode.Blazor.Connectors.DeskNets` (画面の添付ファイルのフィールド) / `Codeer.LowCode.Blazor.Connectors.DeskNets.Designer` (MIT) として配布する。
+
+- **ターゲット**: .NET 8.0 / C# (Nullable 有効, ImplicitUsings 有効)
+- **本体リポジトリ**: `C:\tfs\codeer\Codeer.LowCode.Blazor` (参照用、直接編集しない)。本体は NuGet パッケージで参照する (版は Kintone 版と同じ)
+- **作りの手本**: `C:\GitHub\Codeer.LowCode.Blazor.Connectors.Kintone` (プロジェクトの分け方・csproj・モック・テストのハーネス・Example・Designer の結線・添付ファイルのフィールド・テーブル = 親の JSON 配列の列・定義のファイル) と
+  `C:\GitHub\Codeer.LowCode.Blazor.Connectors.Pleasanter` (検索条件を「正確に写せるものだけサーバーに任せ、写せないものは広めに読んでメモリで評価する」作り = `SqlTranslator` / `SqlPlans` / `PleasanterView` / `QueryExecutor`)。迷ったらこの 2 つと同じにする
+- **利用者向けドキュメント**: `Docs/DeskNets.md` / モックは `Docs/DeskNetsMock.md` / サンプルは `Docs/Example.md`
+- **TODO**: `Docs/TODO.md` (これから対応する予定のもの。TODO はこのファイルに置いて Git で管理する)
+- **調査資料**: `Docs/DeskNets-API-Inventory.md` (API 調査) / `Docs/DeskNets-AppSuite-Connector.md` (設計案。外部の調査者の提案で、このリポの決定ではない。採らなかった点は下の「決めてあること」)。
+  公式の仕様: [AppSuite API](https://www.desknets.com/neo/help_apps/ja_JP/appendix/api/001.html)・[共通 API](https://www.desknets.com/neo/help_apps/ja_JP/appendix/api/002.html)・[絞り込み条件](https://www.desknets.com/neo/help_apps/ja_JP/appendix/data_format/001.html)
+
+## リポジトリ構成
+
+```
+Source/
+├── Codeer.LowCode.Blazor.Connectors.DeskNets.slnx
+├── Codeer.LowCode.Blazor.Connectors.DeskNets.Server/   # サーバー側ライブラリ (WPF・ASP.NET に依存しない)
+│   ├── DeskNetsDbAccessor.cs          # IDbAccessor のデコレータ (公開の入口)。書き込み (作成・更新・削除)・添付のダウンロード
+│   ├── DeskNetsConnection.cs          # 接続 1 つ: 認証・送信 (同時実行の制限・再試行・エラー分類)・アプリの定義 (get_app)・レコードの読み書き・利用者のアカウントの確認 (VerifyAccountAsync)
+│   ├── DeskNetsAccountResult.cs       # VerifyAccountAsync の結果
+│   ├── DeskNetsConnectionSettings.cs  # ConnectionString "Provider=DeskNets;..." の読み取り
+│   ├── DeskNetsTableDefinition.cs     # get_app の部品の定義 → 表と列の定義 (部品の種類ごとの列の種類・読み取り専用)
+│   ├── DeskNetsMetadataFile.cs        # 定義を保存したファイル (本体のサーバー専用ファイル。デザイナと Web アプリが読む)
+│   ├── SqlTranslator.cs / SqlPlans.cs # 本体の SQL → 読み出し・集計・書き込みの計画 (条件の構文木 FilterNode)
+│   ├── DeskNetsFilter.cs              # 条件の構文木 → 絞り込み条件 (filter.item) と「正確か」・読んだ行のメモリでの評価
+│   ├── QueryExecutor.cs               # 計画の実行 (ページ・メモリでの絞り込み / 並び / 集計・結合・値を集める条件)
+│   ├── DeskNetsValues.cs              # 値の変換 (レコードの JSON ⇔ .NET・フォームに書く値)
+│   ├── DeskNetsAttachments.cs / DeskNetsAttachmentFile.cs
+│   └── DeskNetsException.cs
+├── Codeer.LowCode.Blazor.Connectors.DeskNets/          # 画面用 (Razor クラスライブラリ)。添付ファイルのフィールド (DeskNetsAttachmentsField*) と DeskNetsFieldsInitializer。.Server は参照しない (型名の文字で見分ける)
+├── Codeer.LowCode.Blazor.Connectors.DeskNets.Designer/ # デザイナ用 (WPF)。DeskNetsDesignerInitializer と SpecDocs/DeskNets.md
+├── DeskNets.Mock/                                      # desknet's NEO / AppSuite の API のモック (ASP.NET Core)。パッケージにしない
+├── Codeer.LowCode.Blazor.Connectors.DeskNets.Test/     # NUnit。HTTP の偽物 (Harness/FakeDeskNets) の単体テストと、モック (TestServer) + 本体の ModuleDataIO の結合テスト (Mock*Test・Harness/MockHarness)
+└── Example/                                            # サンプル (パッケージにしない)。モックを相手に動く。動かし方は Docs/Example.md
+```
+
+ファイルの分け方は目安 (Kintone 版・Pleasanter 版の同じ役目のファイルに揃える)。公開の型の名前は下の「公開の型」のとおりにする。
+
+## ビルド・テスト
+
+```bash
+cd Source
+MSBUILDDISABLENODEREUSE=1 dotnet build Codeer.LowCode.Blazor.Connectors.DeskNets.Server -m:1
+MSBUILDDISABLENODEREUSE=1 dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.Test -m:1
+```
+
+`.Designer` と `Example/LowCodeApp.Designer` は WPF なので dotnet CLI ではなく VS の MSBuild でビルドする
+(`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`)。
+
+## 設計: AppSuite を IDbAccessor として見せる
+
+`IDbAccessor` はホストが実装を渡す公開のインターフェース。desknet's 用のデータソースだけを横取りするデコレータ (`DeskNetsDbAccessor`) にする。**本体への変更は無い。**
+
+```
+ModuleDataIO (認可・インターセプタ・一覧/保存の組み立て = 本体のまま)
+  └─ ModuleDataIOForDb が SQL を組み立てる (desknet's 用データソースは PostgreSQL 方言)
+       └─ DeskNetsDbAccessor
+            ├─ desknet's のデータソース → SqlTranslator (計画) → QueryExecutor / 書き込み → DeskNetsConnection (HTTP)
+            └─ それ以外 → 包んだ IDbAccessor (DbAccessor)
+```
+
+結線はホストの 2 行 (`DeskNetsConnection.FromDataSources(dataSources)` と `new DeskNetsDbAccessor(inner, connections, DeskNetsMetadataFile.FromDeployedDesign(designFileDirectory))`)。DI の登録は要らない。
+
+### 設定
+
+データソース (本体の DataSources) に書く。`DataSourceType` は `PostgreSQL` と書かせる (本体の enum に足さない)。
+
+```
+Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<アクセスキー>;Apps=Projects:@projects,Tasks:15
+```
+
+| キー | 内容 |
+|---|---|
+| `Provider` | `DeskNets` 固定 |
+| `Url` | desknet's NEO のログインの URL (`.../dneo.cgi`・Windows 版は `.../dneo.exe` など)。API はこの URL のファイル名の拡張子より前をモジュール名 (`appsr`・`dneor`・`zrconst`) に置き換えて呼ぶ (ディレクトリと拡張子は URL のまま・決め打ちにしない)。`https://` 必須 (`http://` は `localhost` / `127.0.0.1` だけ = モック用)。クエリ・フラグメント・ユーザー名は不可 |
+| `AccessKey` | 連携用の利用者のアクセスキー (管理者がアクセスキー設定で発行したもの)。接続文字列ごと秘密として扱う |
+| `Apps` | `表名:アプリ[:Name\|Alias]` をカンマで並べる。表名はこの設定で付ける名前 (モジュールの DbTable。英数字と `_`)。アプリは数値のアプリケーション ID か `@アプリケーション識別子`。3 つ目はそのアプリの部品の指定のしかた (省略は `FieldKey`) |
+| `FieldKey` | `Name` (既定) か `Alias`。AppSuite の [アプリケーション設定 > API 設定] の「部品識別子でデータの取得、設定を行う」がオンのアプリは `Alias`。API の応答からは見分けられないので設定で書く |
+| `AccessKeyIn` | `Header` (既定。`X-Desknets-Auth`) か `Parameter` (フォームの `access_key`。ヘッダーでキーを受け取れない Web サーバー用) |
+| `BasicUser` / `BasicPassword` | Web サーバーの Basic 認証 (あるときだけ) |
+| `MaxRows` | ページングなしの読み出し・メモリで評価する読み出し・集計で読む行数の上限 (既定 10000。超えたら黙って切らずにエラー) |
+| `MaxListFields` | 一覧 (list_data) の 1 回の要求で指定する部品の数の上限 (既定 50 = クラウド版の上限。`0` で上限なし = パッケージ版) |
+| `TimeoutSeconds` | 1 要求のタイムアウト (既定 100) |
+
+書き方の誤りは黙って既定値にしない (`DeskNetsException`)。メッセージにアクセスキー・パスワードを入れない。
+
+### 公開の型
+
+| 型 | 内容 |
+|---|---|
+| `DeskNetsDbAccessor(IDbAccessor inner, IEnumerable<DeskNetsConnection> connections, DeskNetsMetadataFile? metadataFile = null)` | デコレータ。`metadataFile` を渡すと表の定義 (列の契約) をそのファイルから読む (ファイルに無い表はエラー)。null なら表ごとに最初の 1 回 get_app から作る |
+| `DeskNetsDbAccessor.GetAttachmentAsync(ModuleDataIO io, DesignData designData, string? moduleName, string? id, string? fieldName, string? attachmentId)` | 添付のフィールドのファイル 1 つを現在の利用者の権限で読む (ホストのダウンロードの Controller が呼ぶ)。読めなければ null (理由は区別しない・例外を投げない) |
+| `DeskNetsAttachmentFile` | `GetAttachmentAsync` の結果 (`FileName`・`Content`) |
+| `DeskNetsConnection` | `DeskNetsConnection(DeskNetsConnectionSettings)` / `static List<DeskNetsConnection> FromDataSources(IEnumerable<DataSource>)` (同じ設定には同じ接続) / `Settings` / `VerifyAccountAsync(loginId, password, cancellationToken)` |
+| `DeskNetsConnectionSettings` | `FromDataSource(DataSource)` (desknet's 用でなければ null)・各設定のプロパティ・`ProviderName` |
+| `DeskNetsMetadataFile` | `FromProject(projectDirectory)` / `FromDeployedDesign(designFileDirectory)` / `static UpdateAsync(DeskNetsConnection, projectDirectory)` |
+| `DeskNetsException` | `Kind` (`DeskNetsErrorKind`: Authentication / NotFound / InvalidRequest / NotSupported / ServiceUnavailable / WriteResultUnknown / Unknown)・`StatusCode` (HTTP)・`ErrorNo` / `ErrorMessage` / `ErrorMessageAdd` (応答の errorno / errormessage / errmsgadd) |
+| `DeskNetsAccountResult` / `DeskNetsAccountStatus` | `Status` (Succeeded / InvalidCredentials / Failed)・`UserId`・`Name`・`Message` |
+
+表と列の定義の型は internal (外へは定義のファイルと本体の DbTableDefinition で見せる)。画面のフィールドのパッケージは Kintone 版と同じ 5 つ (`DeskNetsAttachmentsFieldDesign` / `FieldData` / `Field` / `FieldComponent` / `DeskNetsFieldsInitializer`)。
+
+### 名前の対応
+
+- 表名 (DbTable) = `Apps` で付けた名前
+- 列名 (DbColumn) = そのアプリの部品のキー (`FieldKey` が `Name` なら部品名、`Alias` なら部品識別子。日本語もそのまま)。`Alias` のアプリでは識別子の無い部品は列にしない (API が返さない)
+- レコードのデータ ID = `$id`、版 = `$revision` (どちらもこのコネクターが付ける名前)。データ ID の部品 (種類 `id`・`system` = on・参照部品でない・表の中でない最初のもの) は自分のキーでは列にせず `$id` として見せる。
+  応答のレコードからデータ ID を読むキーはこの部品のキー。見つからないアプリは定義のエラー (理由を書く)
+- 部品のキーが重なる (同じ名前が 2 つ)・`$id` / `$revision` と重なる・`.` や `"` を含むものは列にせず、メタ情報の更新のときに警告として出す
+- キーに `#`・`{{`・`}}` を含む部品は読み取り専用にして警告する (`{{キー}}` に書くと、`#` より後ろを desknet's NEO が「重複を避ける文字」として外し、別の部品に書いてしまう)
+- 読んだ行にデータ ID が無ければエラー (ID の部品のキーが定義と違う。同じ行として黙って捨てない)
+- 絞り込み (`filter`) と並び (`sort_field_id`) は数値の部品 ID で書く決まり。部品 ID は環境 (開発・本番) で違うことがあるので定義のファイルには持たず、
+  **実行時にアプリごとに最初の 1 回 `get_app` を呼んで「部品のキー → 部品 ID」を引いて接続が生きている間持つ** (定義のファイルは列の契約 = 名前と種類、部品 ID は接続先のもの)。
+  定義にある列のキーが接続先に無ければ、その列を条件・並びに使ったときに `NotFound` (列の名前と「メタ情報を更新して配り直す」を書く)。別の部品には絶対に当てない
+- `get_app` は V9.6 以降。失敗したら「アプリの定義の取得には desknet's NEO V9.6 以降が必要」をメッセージに足す (権限のエラーと混ぜない = 応答の errorno / errormessage もそのまま入れる)
+
+### 型 (DeskNetsTableDefinition)
+
+| 部品 (get_app の type) | 列 | 備考 |
+|---|---|---|
+| textbox / textarea / richeditor / radio / select | string | 空の文字は null |
+| checkbox / listbox | string (文字の JSON 配列) | API の値はタブ区切り。読むと `["a","b"]`、空は null。書くときは文字の JSON 配列 (タブ区切りにして送る。値にタブがあれば InvalidRequest) |
+| number | decimal | カルチャに依らず読む。読めない値はエラーにせず null にしない = `InvalidRequest` でなく応答のエラー (Unknown) |
+| id (`$id` 以外) | decimal・読み取り専用 | |
+| date | DateOnly | `yyyy-MM-dd` |
+| time | TimeOnly | API の値は 0:00:00 からの秒数 (読む・書く両方) |
+| datetime | DateTime (種類なし) | 読む `yyyy-MM-ddTHH:mm:ss`・書く `yyyy-MM-ddTHH:mm` (秒は切り捨て)。タイムゾーンの変換をしない。列型名は `timestamp` (SaveAsUtc はオフのまま使う) |
+| users / groups | string (JSON 配列 `[{"id","name"}]`) | 空は null。書くときは `[{"id"}]` か ID の文字の配列 (ID をタブ区切りにして送る) |
+| user (登録者・更新者) | string (同じ形)・読み取り専用 | |
+| files | string (JSON 配列 `[{"id","name","contentType","size"}]`) | 列型名 `desknets_files`。応答の `url` は列の値に入れない (画面へ出さない)。書き方は下の「添付ファイル」 |
+| expression (自動計算) | string・読み取り専用 | 計算結果の種類は定義からは分からないので文字。値がエラー (hint つき) なら null |
+| input_list (表部品) | string (行の JSON 配列) | 下の「表部品」 |
+| rel_list (参照データ一覧) | string (行の JSON 配列)・読み取り専用 | 詳細 (get_data) でだけ値が入る |
+| 参照部品 (`is_ref` = on) | 参照先の種類の列・読み取り専用 | `rel_field` (参照エラー) は string |
+| 知らない種類 | string・読み取り専用 | メタ情報の更新のときに警告として出す (ほかの列は取り込む) |
+
+- 読み取り専用 (`IsReadOnly`): `$id` / `$revision`・`readonly` = on・`system` = on・`is_ref` = on・上の表で読み取り専用のもの。作成で値があればエラー (null は送らない)、更新の対象に入っていたらエラー
+- 列の定義は全部 null 可 (NOT NULL にすると本体が空を型の既定値に置き換えて書く)
+- 値に `error` (unauthorized / reference_error / under_maintenance) が付いた部品は null として読む
+- 選択肢 (`options`・`allow_other`)・時刻の単位 (`time_unit`) は定義のファイルに入れる (画面へは Enum の定義に写す。実行時は使わない)
+
+### 読み出し: SQL → 絞り込み条件とメモリでの評価
+
+AppSuite の絞り込み条件 (`filter.item`) は「部品 1 つ・演算子 1 つ」の並びの AND だけで、OR・NOT・括弧が無い。Pleasanter 版と同じく、
+SQL の where を構文木 (`FilterNode`) に読み、**正確に写せる条件だけ filter に書く。写せない条件があれば、写せる分だけで広めに読み、読んだ行に SQL の条件の全体をメモリで評価する (SQL の 3 値の論理)。**
+
+- 正確なとき (条件の全部が正確に写せた・並びがサーバーに任せられる): ページ・件数ともサーバー (`list_data` の `offset` / `limit`、件数は `count_data` の `allcnt`)。1 回 5000 行までなので、それより大きいページは続きを読む
+- 正確でないとき: 条件に合う行を全部読み (500 行ずつ・`MaxRows` を超えたらエラー)、メモリで絞り・並べ・ページを切る・件数を数える
+- not は比較まで押し下げる (ド・モルガン)。and は子ごとに写す。or は丸ごと「真」(メモリ) にする
+- 「空でない」を足す: SQL の 3 値論理に合わせ、`!=`・大小の比較には同じ部品の `is_not_null` を並べる (AppSuite が空の行をどう扱っても結果が同じになる)
+
+filter に写す葉 (`type` は自動計算のときだけ要るので書かない):
+
+| 列の種類 | SQL | filter | 正確か |
+|---|---|---|---|
+| `$id` | `=` | `=` | 正確 |
+| `$id` | In (値 50 個まで) | 値ごとに 1 回ずつ読んで合わせる (`$id =`) | 正確 (並びはメモリ) |
+| textbox | `=` / `<>` | `=` / `!=` + `is_not_null` | 正確。値が空・タブを含むときは写さない |
+| textbox / textarea / richeditor | `like '%x%'` / not like | `includes` / `not_includes` + `is_not_null` | 正確 (AppSuite の「含む」の意味になる)。値にタブがあれば写さない |
+| textbox | `like 'x%'` / `like '%x'` | `starts_with` / `ends_with` | 正確 |
+| radio / select | `=` / In / `<>` / Not In | `=` / `!=` (値はタブ区切り。`!=` には `is_not_null`) | 正確 |
+| number | `=` `<>` `<` `<=` `>` `>=` | 同じ演算子 (`=` 以外は `is_not_null` を足す) | 正確 |
+| date | `=` `<>` `<` `<=` `>` `>=` | 同じ演算子・値 `yyyy-MM-dd` | 正確 |
+| datetime / time | `>=` と `<` で値の秒が 0 | 同じ演算子・値 `yyyy-MM-ddTHH:mm` / `HH:mm` | 正確 |
+| datetime / time | それ以外の比較 (`=`・`<=`・`>`・秒のある値) | 分に丸めた広めの範囲で写す | 正確でない (メモリで評価) |
+| 公式の絞り込み条件の表に `is_null` がある種類 (文字・選択・数値・日付・時刻・日時・添付・ユーザー・組織) | `is null` / `is not null` | `is_null` / `is_not_null` | 正確。表に無い種類 (自動計算・ID の部品・参照エラー・知らない種類・`$revision`) は写さない (メモリ) |
+| 表部品 / 参照データ一覧 | `is null` / `is not null` | — | `NotSupported` で拒否 (一覧の応答に値が入るとは限らず、読んだ行でも判定できない) |
+| checkbox / listbox / users / groups / user / files | 上の null の判定以外 | — | `NotSupported` で拒否 (JSON の文字をメモリで比べない) |
+| 自動計算・上に無い組み合わせ・In (textbox / number など) | | — | 写さない (メモリで評価) |
+
+- 列の種類で表せない値 (数値の列に文字など) はどの行とも一致しない (メモリでも同じ)
+- メモリでの評価: 文字の `=` は序数、like は本体が PostgreSQL に書く演算子の意味 (like か ilike かは本体の SQL を見て合わせる)、文字の `""` は null
+- `keyword` (キーワード検索) は使わない (対象の部品がアプリの設定で変わる)
+- 並び: order by が 1 列 (または 1 列 + `$id` の昇順) で、列が textbox / radio / select / number / date / time / datetime / `$id` なら `sort_field_id` / `sort_order` (同じ値の行の順と空の位置は AppSuite のもの)。
+  order by が無ければ `$id` の昇順で送る (ページがぶれないように)。それ以外の並び (複数列・結合先の列・並べられない種類は `NotSupported`) は条件に合う行を全部読んでメモリで並べる (PostgreSQL と同じく空は昇順で後)
+- 読む部品: select の列 + データ ID の部品を `fields` に書く (`field_name` か `field_alias`)。`$revision` は応答の `revision.val` (fields に書かない)。数が `MaxListFields` を超えたら `NotSupported` (一覧の列を減らすよう案内する。分けて読んで突き合わせない)
+- **where が `$id = 値` を and で含み、ほかの条件がメモリで評価できる読み出しは `get_data` で 1 件読む** (詳細の表示。部品の数の上限が無く、表部品・参照データ一覧の値も入る)。読んだ行に where の全体をメモリで評価してから返す (論理削除・行の条件を落とさない)
+- **`get_data` が `status` = ng のとき、それだけで「無い」にしない** (アクセスキーの誤り・権限なしも ng)。同じアプリに `list_data` を「データ ID の部品 `=` その ID・`limit=1`」で送って確かめる (`DeskNetsConnection.GetDataAsync` → `ExistsAsync`):
+  `list_data` が ok で 0 件 → 無い (0 行)・`list_data` も ng → そのエラーを投げる・1 件あった → 元の `get_data` のエラーを投げる。更新・削除の ng のあとの読み直しもここを通る
+- 件数 (`select count(*)`): 正確なら `count_data`、そうでなければ読んで数える
+- 結合 (LinkField の left join)・値を集める条件 (結合先の列の条件・exists)・集計 (軸・count / sum / avg / min / max・having・日付の軸 = 本体の `date_trunc` の式・WithinGroupsOf) は Kintone 版 / Pleasanter 版と同じ (相手の表を別に読んでメモリで突き合わせ・行を読んでメモリで集計)。
+  集めた値との一致は主表の In になるので、`$id` 以外の列ではメモリで評価する
+- 受け付けない SQL (union・関数の比較・inner join・`ExecuteSqlCommandAsync`・`GetConnection` など) は `NotSupported` で拒否する (条件を落として続けない)
+
+本体が組む SQL の形が変わるとここが壊れる。テストは本体の `ModuleDataIO` を実際に通す。
+
+### 書き込み
+
+全部フォーム (`application/x-www-form-urlencoded`・UTF-8) の POST。部品の値は `{{部品のキー}}` という名前のパラメーター。ファイルを送るときだけ multipart。
+
+- 作成 (`insert ... returning "$id"`): `insert_data`。値が null の列は送らない (アプリの初期値を潰さない)。応答の `ID` を返す。一括 insert は 1 件ずつ・途中で失敗したらそこまでに作れた件数と ID をエラーに入れる
+- 更新 (`update ... where "$id"=@p [and "$revision"=@v] [and ...]`): `update_data` (`data_id`・`{{revision}}`)。版の条件があればその値、無ければ `0` (AppSuite が版を確かめない)。
+  空にする値は空の文字で送る。SET / insert の `$revision` は送らない (AppSuite が版を進める = 本体の `IncrementVersion` と同じ値になる前提)
+- **版の不一致・無いレコードのエラー番号は公開の仕様に無い。** `update_data` が `status` = ng を返したら `get_data` でそのレコードを読み直し、無い → 0 行・版が送ったものと違う → 0 行 (本体が競合として扱う)・どちらでもない → 応答のエラーをそのまま投げる。エラー番号を推測で決め打ちしない
+- 削除 (`delete from ... where "$id"=@p [and ...]`): `delete_data` (1 件)。応答の `delete_count` を返す。AppSuite の削除に版の引数は無いので、SQL に版・ほかの条件があるときは先に読んで確かめてから消す (その間は防げない)。
+  **本体の画面からの物理削除は SQL に版の条件を入れない** (本体の `ModuleDataIOForDb.DeleteAsync`。Kintone 版でも同じ) ので、楽観ロックつきのモジュールでも古い版のまま削除できる。版を見て消したいなら論理削除 (更新) にする
+- 読み直しそのものが失敗したら、読み直しのエラーでなく元の書き込みのエラーを投げる
+- キーと版のほかに条件 (論理削除など) がある更新も、先に読んで確かめてから書く (版の条件があれば AppSuite が弾く)
+- 書き込みは送り直さない。送ったあとの通信の失敗・タイムアウト・5xx・JSON でない応答は `WriteResultUnknown`
+- 保存はレコードごとに確定する (トランザクションに入らない・ロールバックで戻らない)。DB と混ざる保存も拒否しない
+- `auto_action`・`relookup_key_field` は送らない (自動処理は実行される = 既定)
+
+### 表部品 (input_list)
+
+親の列の値 = 行の JSON 配列の文字 (Kintone 版のテーブルと同じ形。本体の列モードの一覧 = ListField の DbColumn + 行のモジュールの JsonField)。
+
+- 読む: 応答の `child_records.item` → `[{"$id": "行のデータ ID", "部品のキー": 値, ...}]`。値の形は親の列と同じ規則 (数値は JSON の数値、日付・日時は文字、時刻は `HH:mm:ss` の文字、複数選択は配列)。行が無ければ null。
+  行のデータ ID のキーは、行の部品のうち種類 `id`・`system` = on のもののキー (`Alias` のアプリでは `data_id`、`Name` のアプリでは「表部品のデータID」と公式の仕様にある)
+- 書く: 変更後の全部の行を送る (AppSuite の仕様: 送らなかった行は消える・送った順に並ぶ)。`$id` のある行はその行、無ければ新しい行。読み取り専用の項目・定義に無いキーは送らない。コネクターで差分を計算しない
+- 表の中の添付ファイルは読むだけ
+- 一覧 (`list_data`) が表部品の値を返すかは部品別の機能対応表次第 (未確認)。返らなければ一覧では null、詳細 (`get_data`) で入る
+- 参照データ一覧 (rel_list) は同じ形で読むだけ
+
+### 添付ファイル (files)
+
+画面は `DeskNetsAttachmentsFieldDesign` (無印パッケージ。DbColumn・MaxFileSizeMB 既定 10・`NeedCopy` false・検索の部品なし・スクリプトに出さない)。Kintone 版の添付のフィールドの写し。
+
+- 書く値: JSON 配列の要素のうち `base64` があるもの = 足す (`name` 必須・`contentType` 省略で octet-stream)、`deleted: true` = 消す (`id` 必須)。それ以外の要素は見ない。形が違えば InvalidRequest
+- 更新: `update_data` を multipart で 1 回 (ファイルの追加 = `{{部品のキー}}` のファイル、削除 = `{{部品のキー}}.del_attachment_id`)。AppSuite は 1 回の要求で版の確認・値・添付をまとめて書くので、Kintone 版のような先のアップロードは無い。
+  消す ID は、更新の前に `get_data` で読んだそのレコードのその部品に今ある添付の ID だけ送る (無いものは黙って外す)
+- 同じ名前のパラメーターを 2 つ以上送るとき (ファイルを 2 つ足す・2 つ消す) は、2 つ目から部品のキーの後ろに `#番号` を付ける (`{{資料#2}}`。公式の仕様の「# で始まる文字列を付けてパラメーター名の重複を避ける」)
+- 作成: 足すものだけ (消すは無視)
+- ダウンロード: `DeskNetsDbAccessor.GetAttachmentAsync`。Kintone 版と同じ確かめ (モジュール・フィールドの型名・列が files か・Id が `$id` か) のあと `io.GetListAsync` (現在の利用者の権限) で 1 件読み、その値に添付の ID があるときだけ、
+  `get_data` の応答の添付の `url` からファイル名とクエリだけを取り、**接続文字列の `Url` と同じホスト・同じディレクトリに付け替えて**アクセスキーつきで読む (応答の URL のホストへアクセスキーを送らない。クライアントが指定した URL も使わない)。失敗は全部 null。
+  アクセスキーはヘッダー (GET)。`AccessKeyIn=Parameter` のときはヘッダーに付けず POST のフォームで送る (URL に書かない = アクセスログに残さない)
+- Controller は Example だけ。ライブラリに持たない
+- 添付・表部品の列は条件 (null の判定以外)・並び・集計に使えない (`NotSupported`)
+
+### 接続 (DeskNetsConnection)
+
+- 長生きのオブジェクト (HttpClient・アプリごとの部品 ID の対応を持つ)。`FromDataSources` は設定が同じなら同じ接続を返す
+- **成功は「HTTP が成功 かつ JSON の `status` が `ok`」。** `ng` は `errorno` / `errormessage` / `errmsgadd` を例外に入れる。リダイレクト (3xx) には従わない
+- API は desknet's 側で 1 つずつ順に処理され、待ちが 10 件を超えると約 10 秒 HTTP 429 になる。接続ごとに同時に送る要求を 4 つまでに抑える (SemaphoreSlim)
+- 再試行: 読み出しは 429 (10 秒待つ)・502 / 503 / 504・通信失敗を 3 回まで。書き込みは送り直さない (429 は処理されていないので `ServiceUnavailable`、それ以外の不明は `WriteResultUnknown`)
+- エラー: `DeskNetsException`。アクセスキー・パスワード・接続文字列・ホスト名は入れない
+- 定義 (メタ情報のファイルを渡さないとき): アプリごとに最初の 1 回 `get_app` から作る
+
+### 定義のファイル (メタ情報)
+
+`desknets.<データソース名>.metadata.json` に表 (部品の指定のしかた) と列 (キー・部品名・部品識別子・種類・読み取り専用・システム・参照・選択肢・時刻の単位・表の中の部品) を書く。接続先・アプリの指定・部品 ID・アクセスキー・レコードは書かない。
+**置き場所は本体のサーバー専用ファイル** (デザインのプロジェクトの ServerFiles)。書く・読む・キャッシュ・ファイル名の決まりは Kintone 版の `KintoneMetadataFile` と同じ
+(`UpdateAsync` は Apps の全部の `get_app` が成功してから置き換える・ファイルを渡したアクセサは列の契約をファイルから読み、ファイルに無い表は `NotFound`・表の一覧は「ファイルにあって `Apps` にもある表」)。
+実行時の `get_app` は部品 ID を引くためだけに呼ぶ (列の契約はファイル)。
+
+### desknet's NEO のアカウントでのログイン
+
+- **ライブラリは確認だけ (`DeskNetsConnection.VerifyAccountAsync(loginId, password)`)。Controller・Cookie・利用者の表はホスト (Example)。** 失敗は例外でなく `DeskNetsAccountResult`
+- `dneor` の `login` を 1 回 (送り直さない)。`status` = ok なら発行されたアクセスキーをすぐ `logout` で捨て (失敗しても結果は変えない)、`user_id` と `name` を返す。`status` = ng は InvalidCredentials、通信の失敗などは Failed。
+  データの読み書きは連携用のアクセスキーのまま
+
+## 決めてあること (2026-11-27)
+
+- **`DataSourceType` は `PostgreSQL` と書かせる。** 本体の enum に足さない
+- **1 データソース = 複数アプリ (`Apps`)。表名は設定で付ける。** アプリ ID・アプリ名を表名にしない
+- **アクセスキーは接続文字列に直接書く** (ほかのコネクターと同じ。秘密の置き場所はホストの設定の仕組みに任せる)。調査資料の `AccessKeySecret` (間接参照) は採らない
+- **列名は部品のキーそのまま・`$id` / `$revision`。** 調査資料の「論理列名と通信キーを分ける」は採らない (部品 ID だけ実行時に引く)
+- **部品の指定のしかた (部品名 / 部品識別子) は設定で書く。** 識別子の有無から推測しない
+- **アプリの選択の画面は作らない。** 対象のアプリは接続文字列の `Apps` (ほかのコネクターと同じ)
+- **保存はレコードごとに確定する。** トランザクションに入らない
+- **連携用のアクセスキー 1 つでつなぐ。** AppSuite が見る権限は連携用の利用者のもの。利用者ごとの認可は CLB (モジュールの権限) が担保する。アクセスキーを使った汎用の API の中継は作らない
+- **楽観ロックは AppSuite の revision。** 更新は `{{revision}}` で AppSuite が弾く。削除は版を確かめてから消す (原子的でない)
+- **条件は正確に写せるものだけ AppSuite に任せ、残りはメモリ。** 条件を落として続けない・`keyword` は使わない
+- **集計は行を読んでメモリ。**
+- **定義はメタ情報のファイルから読む。部品 ID だけ実行時に `get_app`。**
+- **SQL・ストアドプロシージャ (ExecuteSqlCommand) は拒否。**
+- **Webhook・ユーザー / 組織の一覧 (`zrconst`)・ラベル・アプリの一覧 (`list_apps`) は使っていない** (Docs/TODO.md)
+- **Starter (ホストのテンプレート) には組み込まない。** 使うアプリが 2 行足す
+- **添付ファイルは専用のフィールド (Kintone 版と同じ作り)。**
+
+## 守ること
+
+- 本体は core のリポで変える (このリポから直接編集しない)。足りない口はユーザーに相談
+- ホスト (Starter) に置くべきもの (Controller・DI の要求) をライブラリに持ち込まない
+- 実物の desknet's NEO で確かめていないことを「確認済み」と書かない。公開の仕様に無い識別子・エラー番号を推測で決め打ちしない
+- 公開リポジトリ。ホスト名・アカウント・アクセスキー・パスワードの実物をコード・テスト・ドキュメントに書かない
+- 利用者向けの文書 (README・Docs) は日本語。会社名の表記は Codeer
+
+## 未検証・未実装
+
+**実物の desknet's NEO には一度もつないでいない。** テストは HTTP の偽物とモックが相手。モックは公式の仕様の記述から作ったもので、実物の動きの裏付けではない。
+実物で確かめること・未実装・知っている制限は実装が進んだら書き足す (最初から分かっているもの):
+
+- データ ID の部品のキー (部品識別子のアプリでシステムの部品に識別子があるか・レコードの応答のどのキーにデータ ID が入るか)
+- `fields` を書いたとき `revision` が応答に入るか・`$revision` が更新のたびに 1 ずつ進むか
+- 版の不一致・無いレコード・権限なしの応答 (HTTP の状態と errorno)
+- 絞り込みの演算子が空の行をどう扱うか・`=` と `includes` の大文字と小文字・並びで空が並ぶ位置と同じ値の行の順
+- 日時・時刻の比較の細かさ (分)・登録日時 / 更新日時の秒
+- 値を空にする書き込みが空の文字で通るか (数値・日付・選択)
+- 一覧 (`list_data`) が表部品・添付の値を返すか
+- 同じ名前のパラメーター (`#番号`) での複数のファイルの追加・複数の添付の削除
+- 添付のダウンロードの URL (ホストを付け替えて読めるか)
+- ヘッダーでキーを受け取れない Web サーバー・Basic 認証の環境・Windows 版 (`.exe`)
+- `login` の失敗の応答の形
+- サーバーに任せた並びで、同じ値の行の順が要求ごとに変わらないか (変わると、ページングなしの全件読み (500 行ずつ) で行が飛びうる。重なりは捨てるが飛びは分からない)
+- 添付のダウンロードの失敗が HTTP 200 + JSON 以外 (HTML など) で返らないか (返ると、その本文をファイルの中身として渡してしまう)
+- `AccessKeyIn=Parameter` のときの添付のダウンロードを POST で受け付けるか
+
+知っている制限 (モックで確かめた):
+
+- サーバーに任せた並びの空の位置は AppSuite のもの (モックの既定は昇順で先)。メモリで並べたときは PostgreSQL と同じ昇順で後 = 条件が正確かどうかで空の位置が変わりうる
+- 並びが 1 列のとき、同じ値の行の順は AppSuite のもの (本体は `$id` の並びを足さない)
+- AppSuite の文字の一致・「含む」が大文字と小文字を区別しない場合、サーバーに任せた条件はそれに従い、メモリで評価する条件 (or の中など) は区別する
+- アクセスキーの誤りは `status` = ng で返る (エラー番号が公開されていない) ので、`Kind` は Authentication でなく Unknown になる
+- 結合 (LinkField) の相手の表は `$id` の値ごとに 1 回ずつ読む (一覧の行の相手が多いと要求が増える)
+- 物理削除は版を確かめない (上の「書き込み」)

@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/Example/">
+    <Project Path="Example/LowCodeApp.Client.Shared/LowCodeApp.Client.Shared.csproj" />
+    <Project Path="Example/LowCodeApp.Client/LowCodeApp.Client.csproj" />
+    <Project Path="Example/LowCodeApp.Designer/LowCodeApp.Designer.csproj" />
+    <Project Path="Example/LowCodeApp.Server/LowCodeApp.Server.csproj" />
+  </Folder>
+  <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets/Codeer.LowCode.Blazor.Connectors.DeskNets.csproj" />
+  <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.Designer/Codeer.LowCode.Blazor.Connectors.DeskNets.Designer.csproj" />
+  <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.Server/Codeer.LowCode.Blazor.Connectors.DeskNets.Server.csproj" />
+  <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.Test/Codeer.LowCode.Blazor.Connectors.DeskNets.Test.csproj" />
+  <Project Path="DeskNets.Mock/DeskNets.Mock.csproj" />
+</Solution>

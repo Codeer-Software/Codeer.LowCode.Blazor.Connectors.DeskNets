@@ -1,0 +1,625 @@
+{
+  "Tables": [
+    {
+      "Name": "Customers",
+      "FieldKey": "Name",
+      "IdKey": "ID",
+      "Columns": [
+        {
+          "Name": "$id",
+          "Kind": "Number",
+          "PartType": "id",
+          "PartName": "ID",
+          "Alias": "id",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "$revision",
+          "Kind": "Number",
+          "PartType": "revision",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "登録日時",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "登録日時",
+          "Alias": "created_at",
+          "ReadOnly": true,
+          "System": true,
+          "TimeUnit": 1
+        },
+        {
+          "Name": "更新日時",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "更新日時",
+          "Alias": "updated_at",
+          "ReadOnly": true,
+          "System": true,
+          "TimeUnit": 1
+        },
+        {
+          "Name": "登録者",
+          "Kind": "Entities",
+          "PartType": "user",
+          "PartName": "登録者",
+          "Alias": "created_by",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "更新者",
+          "Kind": "Entities",
+          "PartType": "user",
+          "PartName": "更新者",
+          "Alias": "updated_by",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "顧客コード",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "顧客コード",
+          "Alias": "code"
+        },
+        {
+          "Name": "顧客名",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "顧客名",
+          "Alias": "name"
+        },
+        {
+          "Name": "ふりがな",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "ふりがな"
+        },
+        {
+          "Name": "区分",
+          "Kind": "String",
+          "PartType": "select",
+          "PartName": "区分",
+          "Alias": "category",
+          "Options": [
+            "法人",
+            "個人",
+            "官公庁"
+          ]
+        },
+        {
+          "Name": "ランク",
+          "Kind": "String",
+          "PartType": "radio",
+          "PartName": "ランク",
+          "Alias": "rank",
+          "Options": [
+            "A",
+            "B",
+            "C"
+          ],
+          "AllowOther": false
+        },
+        {
+          "Name": "業種タグ",
+          "Kind": "Choices",
+          "PartType": "checkbox",
+          "PartName": "業種タグ",
+          "Alias": "tags",
+          "Options": [
+            "製造",
+            "小売",
+            "卸",
+            "サービス",
+            "官公庁"
+          ],
+          "AllowOther": true
+        },
+        {
+          "Name": "住所",
+          "Kind": "String",
+          "PartType": "textarea",
+          "PartName": "住所",
+          "Alias": "address"
+        },
+        {
+          "Name": "電話番号",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "電話番号",
+          "Alias": "phone"
+        },
+        {
+          "Name": "与信限度額",
+          "Kind": "Number",
+          "PartType": "number",
+          "PartName": "与信限度額",
+          "Alias": "credit_limit"
+        },
+        {
+          "Name": "取引開始日",
+          "Kind": "Date",
+          "PartType": "date",
+          "PartName": "取引開始日",
+          "Alias": "since"
+        },
+        {
+          "Name": "担当者",
+          "Kind": "Entities",
+          "PartType": "users",
+          "PartName": "担当者",
+          "Alias": "owner"
+        },
+        {
+          "Name": "担当部署",
+          "Kind": "Entities",
+          "PartType": "groups",
+          "PartName": "担当部署",
+          "Alias": "department"
+        },
+        {
+          "Name": "受注一覧",
+          "Kind": "Rows",
+          "PartType": "rel_list",
+          "PartName": "受注一覧",
+          "Alias": "orders",
+          "ReadOnly": true,
+          "Fields": [
+            {
+              "Name": "受注番号",
+              "Kind": "String",
+              "PartType": "textbox",
+              "PartName": "受注番号",
+              "Alias": "order_no"
+            },
+            {
+              "Name": "件名",
+              "Kind": "String",
+              "PartType": "textbox",
+              "PartName": "件名",
+              "Alias": "title"
+            },
+            {
+              "Name": "状態",
+              "Kind": "String",
+              "PartType": "select",
+              "PartName": "状態",
+              "Alias": "status",
+              "Options": [
+                "見積中",
+                "受注",
+                "出荷済",
+                "完了",
+                "失注"
+              ]
+            },
+            {
+              "Name": "受注日",
+              "Kind": "Date",
+              "PartType": "date",
+              "PartName": "受注日",
+              "Alias": "order_date"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "Products",
+      "FieldKey": "Alias",
+      "IdKey": "id",
+      "Columns": [
+        {
+          "Name": "$id",
+          "Kind": "Number",
+          "PartType": "id",
+          "PartName": "ID",
+          "Alias": "id",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "$revision",
+          "Kind": "Number",
+          "PartType": "revision",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "created_at",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "登録日時",
+          "Alias": "created_at",
+          "ReadOnly": true,
+          "System": true,
+          "TimeUnit": 1
+        },
+        {
+          "Name": "updated_at",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "更新日時",
+          "Alias": "updated_at",
+          "ReadOnly": true,
+          "System": true,
+          "TimeUnit": 1
+        },
+        {
+          "Name": "created_by",
+          "Kind": "Entities",
+          "PartType": "user",
+          "PartName": "登録者",
+          "Alias": "created_by",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "updated_by",
+          "Kind": "Entities",
+          "PartType": "user",
+          "PartName": "更新者",
+          "Alias": "updated_by",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "product_code",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "商品コード",
+          "Alias": "product_code"
+        },
+        {
+          "Name": "product_name",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "商品名",
+          "Alias": "product_name"
+        },
+        {
+          "Name": "category",
+          "Kind": "String",
+          "PartType": "select",
+          "PartName": "分類",
+          "Alias": "category",
+          "Options": [
+            "文具",
+            "紙製品",
+            "事務機器",
+            "家具"
+          ]
+        },
+        {
+          "Name": "unit_price",
+          "Kind": "Number",
+          "PartType": "number",
+          "PartName": "単価",
+          "Alias": "unit_price"
+        },
+        {
+          "Name": "cost",
+          "Kind": "Number",
+          "PartType": "number",
+          "PartName": "原価",
+          "Alias": "cost"
+        },
+        {
+          "Name": "stock",
+          "Kind": "Number",
+          "PartType": "number",
+          "PartName": "在庫数",
+          "Alias": "stock"
+        },
+        {
+          "Name": "channels",
+          "Kind": "Choices",
+          "PartType": "listbox",
+          "PartName": "販売チャネル",
+          "Alias": "channels",
+          "Options": [
+            "店舗",
+            "通販",
+            "法人営業"
+          ]
+        },
+        {
+          "Name": "description",
+          "Kind": "String",
+          "PartType": "richeditor",
+          "PartName": "説明",
+          "Alias": "description"
+        },
+        {
+          "Name": "release_date",
+          "Kind": "Date",
+          "PartType": "date",
+          "PartName": "発売日",
+          "Alias": "release_date"
+        },
+        {
+          "Name": "price_history",
+          "Kind": "Rows",
+          "PartType": "input_list",
+          "PartName": "価格履歴",
+          "Alias": "price_history",
+          "RowIdKey": "data_id",
+          "Fields": [
+            {
+              "Name": "applied_on",
+              "Kind": "Date",
+              "PartType": "date",
+              "PartName": "適用日",
+              "Alias": "applied_on"
+            },
+            {
+              "Name": "price",
+              "Kind": "Number",
+              "PartType": "number",
+              "PartName": "価格",
+              "Alias": "price"
+            },
+            {
+              "Name": "note",
+              "Kind": "String",
+              "PartType": "textbox",
+              "PartName": "備考",
+              "Alias": "note"
+            }
+          ]
+        },
+        {
+          "Name": "margin",
+          "Kind": "String",
+          "PartType": "expression",
+          "PartName": "粗利",
+          "Alias": "margin",
+          "ReadOnly": true
+        }
+      ]
+    },
+    {
+      "Name": "Orders",
+      "FieldKey": "Name",
+      "IdKey": "ID",
+      "Columns": [
+        {
+          "Name": "$id",
+          "Kind": "Number",
+          "PartType": "id",
+          "PartName": "ID",
+          "Alias": "id",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "$revision",
+          "Kind": "Number",
+          "PartType": "revision",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "登録日時",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "登録日時",
+          "Alias": "created_at",
+          "ReadOnly": true,
+          "System": true,
+          "TimeUnit": 1
+        },
+        {
+          "Name": "更新日時",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "更新日時",
+          "Alias": "updated_at",
+          "ReadOnly": true,
+          "System": true,
+          "TimeUnit": 1
+        },
+        {
+          "Name": "登録者",
+          "Kind": "Entities",
+          "PartType": "user",
+          "PartName": "登録者",
+          "Alias": "created_by",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "更新者",
+          "Kind": "Entities",
+          "PartType": "user",
+          "PartName": "更新者",
+          "Alias": "updated_by",
+          "ReadOnly": true,
+          "System": true
+        },
+        {
+          "Name": "受注番号",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "受注番号",
+          "Alias": "order_no"
+        },
+        {
+          "Name": "件名",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "件名",
+          "Alias": "title"
+        },
+        {
+          "Name": "顧客ID",
+          "Kind": "Number",
+          "PartType": "number",
+          "PartName": "顧客ID",
+          "Alias": "customer_id"
+        },
+        {
+          "Name": "顧客名",
+          "Kind": "String",
+          "PartType": "textbox",
+          "PartName": "顧客名",
+          "Alias": "customer_name",
+          "ReadOnly": true,
+          "Ref": true
+        },
+        {
+          "Name": "状態",
+          "Kind": "String",
+          "PartType": "select",
+          "PartName": "状態",
+          "Alias": "status",
+          "Options": [
+            "見積中",
+            "受注",
+            "出荷済",
+            "完了",
+            "失注"
+          ]
+        },
+        {
+          "Name": "担当",
+          "Kind": "Entities",
+          "PartType": "users",
+          "PartName": "担当",
+          "Alias": "assignee"
+        },
+        {
+          "Name": "受注日",
+          "Kind": "Date",
+          "PartType": "date",
+          "PartName": "受注日",
+          "Alias": "order_date"
+        },
+        {
+          "Name": "納期日時",
+          "Kind": "DateTime",
+          "PartType": "datetime",
+          "PartName": "納期日時",
+          "Alias": "due_at",
+          "TimeUnit": 30
+        },
+        {
+          "Name": "訪問時刻",
+          "Kind": "Time",
+          "PartType": "time",
+          "PartName": "訪問時刻",
+          "Alias": "visit_time",
+          "TimeUnit": 15
+        },
+        {
+          "Name": "条件",
+          "Kind": "Choices",
+          "PartType": "checkbox",
+          "PartName": "条件",
+          "Alias": "conditions",
+          "Options": [
+            "急ぎ",
+            "分納可",
+            "請求書要"
+          ],
+          "AllowOther": true
+        },
+        {
+          "Name": "明細",
+          "Kind": "Rows",
+          "PartType": "input_list",
+          "PartName": "明細",
+          "Alias": "items",
+          "RowIdKey": "表部品のデータID",
+          "Fields": [
+            {
+              "Name": "商品コード",
+              "Kind": "String",
+              "PartType": "textbox",
+              "PartName": "商品コード",
+              "Alias": "product_code"
+            },
+            {
+              "Name": "品名",
+              "Kind": "String",
+              "PartType": "textbox",
+              "PartName": "品名",
+              "Alias": "item_name"
+            },
+            {
+              "Name": "数量",
+              "Kind": "Number",
+              "PartType": "number",
+              "PartName": "数量",
+              "Alias": "quantity"
+            },
+            {
+              "Name": "単価",
+              "Kind": "Number",
+              "PartType": "number",
+              "PartName": "単価",
+              "Alias": "unit_price"
+            },
+            {
+              "Name": "金額",
+              "Kind": "String",
+              "PartType": "expression",
+              "PartName": "金額",
+              "Alias": "amount",
+              "ReadOnly": true
+            },
+            {
+              "Name": "添付",
+              "Kind": "Files",
+              "PartType": "files",
+              "PartName": "添付",
+              "Alias": "attachment",
+              "ReadOnly": true
+            }
+          ]
+        },
+        {
+          "Name": "合計金額",
+          "Kind": "String",
+          "PartType": "expression",
+          "PartName": "合計金額",
+          "Alias": "total",
+          "ReadOnly": true
+        },
+        {
+          "Name": "資料",
+          "Kind": "Files",
+          "PartType": "files",
+          "PartName": "資料",
+          "Alias": "documents"
+        },
+        {
+          "Name": "備考",
+          "Kind": "String",
+          "PartType": "textarea",
+          "PartName": "備考",
+          "Alias": "note"
+        },
+        {
+          "Name": "顧客ランク",
+          "Kind": "String",
+          "PartType": "radio",
+          "PartName": "顧客ランク",
+          "Alias": "customer_rank",
+          "ReadOnly": true,
+          "Ref": true,
+          "Options": [
+            "A",
+            "B",
+            "C"
+          ],
+          "AllowOther": false
+        }
+      ]
+    }
+  ]
+}
