@@ -27,19 +27,19 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
             => new() { Column = Col(column), Comparison = comparison, OuterColumn = Col(outerColumn) };
 
         public static ConnectorExistsCondition Exists(string table, ConnectorCondition? where, bool isNot = false)
-            => new() { Source = new ConnectorRowSource { Table = table, Where = where }, IsNot = isNot };
+            => new() { Source = new ConnectorRowSource { TableName = table, Where = where }, IsNot = isNot };
 
         /// <summary>主表の列を読む問い合わせ。</summary>
         public static ConnectorSelectQuery Select(string table, ConnectorCondition? where, params string[] columns)
-            => new() { Source = new ConnectorRowSource { Table = table, Where = where }, Columns = columns.Select(e => Col(e)).ToList() };
+            => new() { Source = new ConnectorRowSource { TableName = table, Where = where }, Columns = columns.Select(e => Col(e)).ToList() };
 
         public static ConnectorColumnValue Value(string column, object? value) => new() { ColumnName = column, Value = value };
 
         public static ConnectorUpdateCommand Update(string table, string keyColumn, object key, params (string Column, object? Value)[] values)
-            => new() { Table = table, Key = { Value(keyColumn, key) }, Values = values.Select(e => Value(e.Column, e.Value)).ToList() };
+            => new() { TableName = table, Key = { Value(keyColumn, key) }, Values = values.Select(e => Value(e.Column, e.Value)).ToList() };
 
         public static ConnectorDeleteCommand Delete(string table, object id)
-            => new() { Table = table, Key = { Value("$id", id) } };
+            => new() { TableName = table, Key = { Value("$id", id) } };
 
         /// <summary>1 列だけ読んだ結果の値 (文字にして並べる)。</summary>
         public static List<string?> Values(this ConnectorSelectResult result)

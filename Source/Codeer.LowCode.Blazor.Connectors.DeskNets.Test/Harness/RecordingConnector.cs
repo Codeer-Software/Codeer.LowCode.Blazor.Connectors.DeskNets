@@ -43,19 +43,19 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
             return _inner.AggregateAsync(query);
         }
 
-        public Task<object[]> InsertAsync(ConnectorInsertCommand command)
+        public Task<ConnectorInsertResult> InsertAsync(ConnectorInsertCommand command)
         {
             Inserts.Add(command);
             return _inner.InsertAsync(command);
         }
 
-        public Task<bool> UpdateAsync(ConnectorUpdateCommand command)
+        public Task<ConnectorUpdateResult> UpdateAsync(ConnectorUpdateCommand command)
         {
             Updates.Add(command);
             return _inner.UpdateAsync(command);
         }
 
-        public Task DeleteAsync(ConnectorDeleteCommand command)
+        public Task<ConnectorDeleteResult> DeleteAsync(ConnectorDeleteCommand command)
         {
             Deletes.Add(command);
             return _inner.DeleteAsync(command);

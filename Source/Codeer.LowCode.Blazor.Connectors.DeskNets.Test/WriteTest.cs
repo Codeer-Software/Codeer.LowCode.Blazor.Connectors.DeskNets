@@ -51,7 +51,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 
             Assert.That(result.ExceptionMessage, Is.Empty);
             Assert.That(result.DestinationId, Is.EqualTo("101"));
-            Assert.That(_h.Commands.Inserts.Single().IdColumnNames, Is.EqualTo(new[] { "$id" }));
+            Assert.That(_h.Commands.Inserts.Single().KeyColumnNames, Is.EqualTo(new[] { "$id" }));
             var insert = _h.Fake.WriteRequests.Single();
             Assert.That((insert.Action, insert.App, insert.IsMultipart), Is.EqualTo(("insert_data", "11", false)));
             //null (Note) は送らない (アプリの初期値を潰さない)
@@ -183,7 +183,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         public async Task 同じ値でデータIDを書くのは送らず違う値はエラー()
         {
             var updated = await _h.Connector.UpdateAsync(Parts.Update("Customer", "$id", 5m, ("$id", 5m), ("Name", "B")));
-            Assert.That(updated, Is.True);
+            Assert.That(updated.IsUpdated, Is.True);
             Assert.That(Values(_h.Fake.WriteRequests.Single()), Is.EquivalentTo(new Dictionary<string, string> { ["{{revision}}"] = "0", ["{{Name}}"] = "B" }));
 
             var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.UpdateAsync(Parts.Update("Customer", "$id", 5m, ("$id", 6m))))!;
@@ -323,7 +323,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             command.ExpectedVersion = Parts.Value("$revision", 0m);
             var updated = await _h.Connector.UpdateAsync(command);
 
-            Assert.That(updated, Is.False);
+            Assert.That(updated.IsUpdated, Is.False);
             Assert.That(_h.Fake.WriteRequests, Is.Empty);
         }
 

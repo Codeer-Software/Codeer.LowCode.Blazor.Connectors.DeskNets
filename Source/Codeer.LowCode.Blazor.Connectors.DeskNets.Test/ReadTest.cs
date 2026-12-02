@@ -434,7 +434,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 
             var result = await _h.Connector.AggregateAsync(new ConnectorAggregateQuery
             {
-                Source = new ConnectorRowSource { Table = "Customer" },
+                Source = new ConnectorRowSource { TableName = "Customer" },
                 Measures =
                 {
                     new ConnectorAggregateMeasure { Function = AggregateFunction.Count },

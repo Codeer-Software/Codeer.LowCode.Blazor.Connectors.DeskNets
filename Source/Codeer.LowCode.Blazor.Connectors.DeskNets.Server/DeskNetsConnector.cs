@@ -89,11 +89,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// 作成 (insert_data)。値が null の列は送らない (アプリの初期値を潰さない)。版 ($revision) は AppSuite が付けるので送らない。
         /// 読み取り専用の列 ($id を含む) に値があればエラー。添付は足すファイルだけ (消す指定は見ない)。戻り値は作成されたレコードのデータ ID。
         /// </summary>
-        public async Task<object[]> InsertAsync(ConnectorInsertCommand command)
+        public async Task<ConnectorInsertResult> InsertAsync(ConnectorInsertCommand command)
         {
-            var definition = await GetDefinitionAsync(command.Table);
-            if (command.IdColumnNames.Count != 1 || command.IdColumnNames[0] != DeskNetsTableDefinition.IdColumn)
-                throw NotRecordKey(definition, command.IdColumnNames.FirstOrDefault(e => e != DeskNetsTableDefinition.IdColumn) ?? string.Empty);
+            var definition = await GetDefinitionAsync(command.TableName);
+            if (command.KeyColumnNames.Count != 1 || command.KeyColumnNames[0] != DeskNetsTableDefinition.IdColumn)
+                throw NotRecordKey(definition, command.KeyColumnNames.FirstOrDefault(e => e != DeskNetsTableDefinition.IdColumn) ?? string.Empty);
 
             var values = new List<KeyValuePair<string, string>>();
             var files = new List<DeskNetsConnection.FormFile>();
@@ -112,9 +112,9 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (column.IsReadOnly) throw ReadOnlyColumn(definition, name);
                 values.Add(new(DeskNetsAttachments.ParameterName(name, 0), DeskNetsValues.ToFormValue(definition.Name, column, item.Value)));
             }
-            var id = await _connection.InsertAsync(command.Table, values, files);
+            var id = await _connection.InsertAsync(command.TableName, values, files);
             //読み出しで返すのと同じ値 ($id は数値の列)
-            return new object[] { DeskNetsValues.TryParseNumber(id, out var number) ? number : id };
+            return new ConnectorInsertResult { KeyValues = new object[] { DeskNetsValues.TryParseNumber(id, out var number) ? number : id } };
         }
 
         //書き込みの対象のデータ ID (キーの列は $id だけ)。表せない値なら null (合う行は無い)
@@ -165,9 +165,9 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// キーと版のほかに条件があれば先に読んで確かめる。添付を消すときは今のレコードにある添付の ID だけ送る。
         /// status = ng なら読み直し、無い (get_data が ng で list_data でも 0 件) → false・版が送ったものと違う → false・どちらでもない (読み直しの失敗を含む) → 応答のエラーをそのまま投げる (エラー番号を決め打ちしない)。
         /// </summary>
-        public async Task<bool> UpdateAsync(ConnectorUpdateCommand command)
+        public async Task<ConnectorUpdateResult> UpdateAsync(ConnectorUpdateCommand command)
         {
-            var definition = await GetDefinitionAsync(command.Table);
+            var definition = await GetDefinitionAsync(command.TableName);
             var id = GetTargetId(definition, command.Key);
 
             var values = new List<KeyValuePair<string, string>>();
@@ -192,7 +192,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (column.IsReadOnly) throw ReadOnlyColumn(definition, name);
                 values.Add(new(DeskNetsAttachments.ParameterName(name, 0), DeskNetsValues.ToFormValue(definition.Name, column, item.Value)));
             }
-            if (id == null) return false;
+            if (id == null) return new ConnectorUpdateResult { IsUpdated = false };
 
             //版の条件。$revision の版は AppSuite に確かめさせる。版が空であること・表せない版との一致が条件なら、合う行は無い (AppSuite のレコードは必ず版を持つ)
             string? revision = null;
@@ -203,7 +203,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (version.ColumnName == DeskNetsTableDefinition.RevisionColumn)
                 {
                     revision = IntegerText(version.Value);
-                    if (revision == null) return false;
+                    if (revision == null) return new ConnectorUpdateResult { IsUpdated = false };
                 }
                 else
                 {
@@ -214,12 +214,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 }
             }
             if (command.Where != null) conditions.Add(await QueryPlanBuilder.ConditionAsync(definition, command.Where, GetDefinitionAsync));
-            if (conditions.Count != 0 && (await ReadTargetAsync(definition, id, conditions, Array.Empty<string>())).Count == 0) return false;
+            if (conditions.Count != 0 && (await ReadTargetAsync(definition, id, conditions, Array.Empty<string>())).Count == 0) return new ConnectorUpdateResult { IsUpdated = false };
             //版 0 を送ると AppSuite は版を確かめないので、条件の版が 0 なら今の版が 0 であることを読んで確かめる (原子的でない)
             if (revision == "0")
             {
                 var (exists, current) = await ReadRevisionAsync(definition, id);
-                if (!exists || current != "0") return false;
+                if (!exists || current != "0") return new ConnectorUpdateResult { IsUpdated = false };
             }
 
             //添付: 消す ID は今のレコードのその部品にあるものだけ (無いものは黙って外す)
@@ -228,7 +228,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             {
                 var names = attachments.Where(e => e.Value.Deletions.Count != 0).Select(e => e.Key).ToList();
                 var rows = await ReadTargetAsync(definition, id, conditions, names);
-                if (rows.Count != 1) return false;
+                if (rows.Count != 1) return new ConnectorUpdateResult { IsUpdated = false };
                 foreach (var name in names)
                 {
                     var stored = DeskNetsAttachments.ReadFiles(rows[0].TryGetValue(name, out var v) ? v as string : null).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
@@ -242,14 +242,14 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             //送る値が無くても送る (本体は版を進めるために保存する。AppSuite も版を進める)
             try
             {
-                await _connection.UpdateAsync(command.Table, id, revision ?? "0", values, files);
-                return true;
+                await _connection.UpdateAsync(command.TableName, id, revision ?? "0", values, files);
+                return new ConnectorUpdateResult { IsUpdated = true };
             }
             catch (DeskNetsException e) when (e.IsStatusNg)
             {
                 var (exists, current) = await ReadRevisionAfterFailureAsync(definition, id, e);
-                if (!exists) return false;
-                if (revision != null && revision != "0" && current != revision) return false;
+                if (!exists) return new ConnectorUpdateResult { IsUpdated = false };
+                if (revision != null && revision != "0" && current != revision) return new ConnectorUpdateResult { IsUpdated = false };
                 throw;
             }
         }
@@ -258,21 +258,22 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// 削除 (delete_data)。AppSuite の削除に版の引数は無く、本体も削除にはキーだけを渡す (版・ほかの条件は確かめない)。
         /// status = ng なら読み直し、無い (get_data が ng で list_data でも 0 件) なら何もしない・それ以外 (読み直しの失敗を含む) は応答のエラーをそのまま投げる。
         /// </summary>
-        public async Task DeleteAsync(ConnectorDeleteCommand command)
+        public async Task<ConnectorDeleteResult> DeleteAsync(ConnectorDeleteCommand command)
         {
-            var definition = await GetDefinitionAsync(command.Table);
+            var definition = await GetDefinitionAsync(command.TableName);
             var id = GetTargetId(definition, command.Key);
-            if (id == null) return;
+            if (id == null) return new ConnectorDeleteResult();
             try
             {
-                await _connection.DeleteAsync(command.Table, id);
+                await _connection.DeleteAsync(command.TableName, id);
             }
             catch (DeskNetsException e) when (e.IsStatusNg)
             {
                 var (exists, _) = await ReadRevisionAfterFailureAsync(definition, id, e);
-                if (!exists) return;
+                if (!exists) return new ConnectorDeleteResult();
                 throw;
             }
+            return new ConnectorDeleteResult();
         }
     }
 }

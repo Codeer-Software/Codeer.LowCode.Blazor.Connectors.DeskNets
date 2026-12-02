@@ -39,7 +39,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
         internal static async Task<QueryScope> CreateScopeAsync(ConnectorRowSource source, QueryScope? parent, Func<string, Task<DeskNetsTableDefinition>> getDefinition)
         {
-            var scope = new QueryScope { Parent = parent, Definition = await getDefinition(source.Table) };
+            var scope = new QueryScope { Parent = parent, Definition = await getDefinition(source.TableName) };
             scope.Aliases[QueryScope.MainAlias] = scope.Definition;
             foreach (var join in source.Joins)
             {
@@ -47,13 +47,13 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 var sourceAlias = QueryScope.AliasOf(join.FromColumn);
                 //結合の元は主表か、先に並んだ結合
                 if (scope.Aliases.ContainsKey(alias) || !scope.Aliases.TryGetValue(sourceAlias, out var sourceDefinition)) throw NotSupported("This form of a join");
-                var joinDefinition = await getDefinition(join.Table);
+                var joinDefinition = await getDefinition(join.TableName);
                 CheckColumn(sourceDefinition, join.FromColumn.Name);
                 CheckColumn(joinDefinition, join.ToColumnName);
                 scope.Aliases[alias] = joinDefinition;
                 scope.Joins.Add(new JoinPlan
                 {
-                    Table = join.Table,
+                    Table = join.TableName,
                     Alias = alias,
                     SourceAlias = sourceAlias,
                     SourceColumn = join.FromColumn.Name,
@@ -258,7 +258,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
             var keys = new InSetNode(link.OuterColumn.Name, new KeySource
             {
-                Table = exists.Source.Table,
+                Table = exists.Source.TableName,
                 Definition = child.Definition,
                 Filter = rest.Count == 0 ? new ConstNode(true) : rest.Count == 1 ? rest[0] : new AndNode(rest),
                 Column = link.Column.Name,
@@ -325,7 +325,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
             if (query.WithinGroupsOf is { } within)
             {
-                if (within.WithinGroupsOf != null || within.Source.Table != query.Source.Table) throw NotSupported("This form of selecting groups (WithinGroupsOf)");
+                if (within.WithinGroupsOf != null || within.Source.TableName != query.Source.TableName) throw NotSupported("This form of selecting groups (WithinGroupsOf)");
                 plan.Within = await AggregateAsync(within, getDefinition);
                 //選ぶ側の軸の値は、この集計の行 (この集計の結合) から求める
                 foreach (var group in within.Groups) plan.WithinColumns.Add(GroupColumn(scope, group));

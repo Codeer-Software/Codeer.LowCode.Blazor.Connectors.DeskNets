@@ -199,10 +199,10 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 
 全部フォーム (`application/x-www-form-urlencoded`・UTF-8) の POST。部品の値は `{{部品のキー}}` という名前のパラメーター。ファイルを送るときだけ multipart。
 
-- 作成 (`InsertAsync`): `insert_data`。値が null の列は送らない (アプリの初期値を潰さない)。応答の `ID` を返す (`IdColumnNames` は `$id` だけ)。一括の追加は本体が 1 件ずつ渡す (途中で失敗したら、本体がそこまでに書けた行を結果の `UnrevertedRecords` に載せる。文言はホスト)
-- 更新 (`UpdateAsync`。`Key` は `$id` だけ): `update_data` (`data_id`・`{{revision}}`)。`ExpectedVersion` が `$revision` ならその値、無ければ `0` (AppSuite が版を確かめない)。`ExpectedVersion` の値が null (版が空) なら書かずに false。
-  空にする値は空の文字で送る。書く値の `$revision` は送らない (AppSuite が版を進める = 本体の `IncrementVersion` と同じ値になる前提)。書けたら true・行が無い / 版が違うなら false
-- **版の不一致・無いレコードのエラー番号は公開の仕様に無い。** `update_data` が `status` = ng を返したら `get_data` でそのレコードを読み直し、無い → false・版が送ったものと違う → false (本体が競合として扱う)・どちらでもない → 応答のエラーをそのまま投げる。エラー番号を推測で決め打ちしない
+- 作成 (`InsertAsync`): `insert_data`。値が null の列は送らない (アプリの初期値を潰さない)。応答の `ID` を返す (`KeyValues`。`KeyColumnNames` は `$id` だけ)。一括の追加は本体が 1 件ずつ渡す (途中で失敗したら、本体がそこまでに書けた行を結果の `UnrevertedRecords` に載せる。文言はホスト)
+- 更新 (`UpdateAsync`。`Key` は `$id` だけ): `update_data` (`data_id`・`{{revision}}`)。`ExpectedVersion` が `$revision` ならその値、無ければ `0` (AppSuite が版を確かめない)。`ExpectedVersion` の値が null (版が空) なら書かずに `IsUpdated` = false。
+  空にする値は空の文字で送る。書く値の `$revision` は送らない (AppSuite が版を進める = 本体の `IncrementVersion` と同じ値になる前提)。書けたら `IsUpdated` = true・行が無い / 版が違うなら false
+- **版の不一致・無いレコードのエラー番号は公開の仕様に無い。** `update_data` が `status` = ng を返したら `get_data` でそのレコードを読み直し、無い → `IsUpdated` = false・版が送ったものと違う → false (本体が競合として扱う)・どちらでもない → 応答のエラーをそのまま投げる。エラー番号を推測で決め打ちしない
 - 削除 (`DeleteAsync`。`Key` は `$id` だけ): `delete_data` (1 件)。ng なら読み直し、無ければ何もしない (例外にしない)・あれば応答のエラーを投げる。
   **本体は削除にキーだけを渡す (版・ほかの条件は来ない)** ので、楽観ロックつきのモジュールでも古い版のまま削除できる。版を見て消したいなら論理削除 (更新) にする
 - 読み直しそのものが失敗したら、読み直しのエラーでなく元の書き込みのエラーを投げる
