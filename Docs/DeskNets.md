@@ -61,14 +61,14 @@ desknet's NEO で実行される主体は、この連携用の利用者です。
   "DataSources": [
     {
       "Name": "DeskNets",
-      "DataSourceType": "PostgreSQL",
+      "DataSourceType": "Connector",
       "ConnectionString": "Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<アクセスキー>;Apps=Customers:@customers,Orders:15:Alias"
     }
   ]
 }
 ```
 
-`DataSourceType` は `PostgreSQL` にします (desknet's NEO 用の値はありません。コネクターが PostgreSQL の書き方で組まれた問い合わせを読み替えます)。
+`DataSourceType` は `Connector` にします (DB ではなくコネクターが受け持つデータソースの種別です。どのコネクターかは `ConnectionString` の `Provider` で決まります)。
 
 | キー | 必須 | 内容 |
 |---|---|---|
@@ -96,27 +96,32 @@ desknet's NEO で実行される主体は、この連携用の利用者です。
 
 ### アプリ (サーバー)
 
-`ModuleDataIO` に渡す `IDbAccessor` を `DeskNetsDbAccessor` で包みます。3 つ目の引数は、アプリの定義 (メタ情報) の出所です。
+`ModuleDataIO` に渡す `DbAccessor` の `Connectors` に、コネクター (`DeskNetsConnector`) を渡します。`DeskNetsConnector` の 2 つ目の引数は、アプリの定義 (メタ情報) の出所です。
 デザインと一緒に配られたメタ情報のファイル (下の「メタ情報のファイル」) を読むように、`App.zip` のあるフォルダを渡します。
 
 ```csharp
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 
-DbAccess = new DbAccessor(SystemConfig.Instance.DataSources);
-var deskNets = new DeskNetsDbAccessor(DbAccess, DeskNetsConnection.FromDataSources(SystemConfig.Instance.DataSources),
-    DeskNetsMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory));
-ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, deskNets, TemporaryFileManager);
+var metadataFile = DeskNetsMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory);
+DbAccess = new DbAccessor(SystemConfig.Instance.DataSources)
+{
+    Connectors = DeskNetsConnection.FromDataSources(SystemConfig.Instance.DataSources).Select(e => new DeskNetsConnector(e, metadataFile)).ToArray(),
+};
+ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, DbAccess, TemporaryFileManager);
 ```
+
+desknet's NEO のデータソースの読み書きはコネクターが、それ以外のデータソースは `DbAccessor` が SQL で受け持ちます。
+ほかの製品のコネクターも同じ配列に並べられます。
 
 `DeskNetsConnection.FromDataSources` は、同じ設定のデータソースには同じ接続を返します (要求のたびに作り直しても、接続は使い回されます)。
 
-3 つ目の引数を省くと、アプリごとに最初の 1 回 desknet's NEO からアプリの定義を読み、アプリが動いている間持ち続けます (メタ情報のファイルを使わないとき)。
+`DeskNetsConnector` の 2 つ目の引数を省くと、アプリごとに最初の 1 回 desknet's NEO からアプリの定義を読み、アプリが動いている間持ち続けます (メタ情報のファイルを使わないとき)。
 
 添付ファイルのフィールドを使うときは、下の「添付ファイル」の組み込みも足します。
 
 ### デザイナ
 
-`IDbAccessorFactory` の実装で `IDbAccessor` を包みます。
+`IDbAccessorFactory` の実装で、`DbAccessor` の `Connectors` にコネクターを渡します。
 
 ```csharp
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Designer;
@@ -124,7 +129,7 @@ using Codeer.LowCode.Blazor.Connectors.DeskNets.Designer;
 public class DbAccessorFactory : IDbAccessorFactory
 {
     public IDbAccessor Create(DataSource[] dataSources)
-        => DeskNetsDesignerInitializer.CreateDbAccessor(new DbAccessor(dataSources), dataSources);
+        => new DbAccessor(dataSources) { Connectors = DeskNetsDesignerInitializer.CreateConnectors(dataSources) };
 }
 ```
 
@@ -266,7 +271,7 @@ AppSuite のアプリの定義 (メタ情報) は、デザインのプロジェ�
    DeskNetsFieldsInitializer.Initialize();   //画面: AppInfoService のコンストラクタ / サーバー: Program.cs
    ```
 
-2. ダウンロードの口をアプリ (サーバー) の Controller に置きます。パスは `DeskNetsAttachmentsFieldDesign.DownloadUrl`、判定は `DeskNetsDbAccessor.GetAttachmentAsync` がします
+2. ダウンロードの口をアプリ (サーバー) の Controller に置きます。パスは `DeskNetsAttachmentsFieldDesign.DownloadUrl`、判定は `DeskNetsAttachments.GetAttachmentAsync` がします
    (現在の利用者の権限でそのレコードのその部品を読み、そこにあるファイルのときだけ中身を返す。読めなければ null)
 
    ```csharp
@@ -277,7 +282,7 @@ AppSuite のアプリの定義 (メタ情報) は、デザインのプロジェ�
        [HttpGet(DeskNetsAttachmentsFieldDesign.DownloadUrl)]
        public async Task<IActionResult> DownloadAsync(string? module, string? id, string? field, string? attachmentId)
        {
-           var file = await dataService.DeskNets.GetAttachmentAsync(dataService.ModuleDataIO, dataService.Design.DesignData, module, id, field, attachmentId);
+           var file = await DeskNetsAttachments.GetAttachmentAsync(dataService.DbAccess, dataService.ModuleDataIO, dataService.Design.DesignData, module, id, field, attachmentId);
            if (file == null) return NotFound();
            Response.Headers.XContentTypeOptions = "nosniff";
            return File(file.Content, "application/octet-stream", SafeFileName(file.FileName));   //SafeFileName は Example の Controller
@@ -288,7 +293,7 @@ AppSuite のアプリの定義 (メタ情報) は、デザインのプロジェ�
    ファイル名は利用者が付けたものなので、応答のヘッダに入れる前に制御文字やパスの区切りを外してください。
    添付の ID だけで中身を返す口は作らないでください (連携用のアクセスキーで読めるデータの添付は、どれでも読めてしまいます)
 
-3. `DeskNetsDbAccessor` を Controller から使えるようにします (Example では `DataService` の `DeskNets` プロパティ)
+3. `ModuleDataIO` に渡した `DbAccessor` (コネクターを渡したもの) を Controller から使えるようにします (Example では `DataService` の `DbAccess` プロパティ)
 
 デザイナは `DeskNetsDesignerInitializer.Initialize` がフィールドをツールボックスに出すので、足すものはありません。
 
@@ -337,9 +342,9 @@ AppSuite のアプリの定義 (メタ情報) は、デザインのプロジェ�
 
 - **楽観ロック**: `OptimisticLocking` のフィールド (版を上げる設定) を `$revision` に結びます。
   更新の要求に読んだときの版を付けて送り、ほかの人が先に (AppSuite の画面や別の画面から) 更新していれば、AppSuite が弾いて保存がエラーになります。版は AppSuite が進めます
-- 削除の要求には版を付けられない (AppSuite の API の仕様) ので、楽観ロックのあるモジュールの削除は、コネクターが消す直前に版を読んで確かめてから消します。確かめてから消すまでの間に入った更新は防げません
+- 削除の要求には版を付けられない (AppSuite の API の仕様) ので、楽観ロックのあるモジュールでも、削除は版を確かめません (読んだあとにほかの人が更新したデータも消えます)。版を確かめて消したいときは論理削除にします
 - **論理削除**: 削除済みを 1 で持つ数値の部品を AppSuite のアプリに作り、`LogicalDelete` の BooleanField を結びます (AppSuite の画面には削除済みのデータも出ます)。
-  論理削除の条件が付いた更新・削除は、条件に合うデータがあるかを先に確かめてから書きます
+  論理削除の条件が付いた更新は、条件に合うデータがあるかを先に確かめてから書きます
 
 ## 動き
 
@@ -354,7 +359,7 @@ AppSuite の絞り込み条件は「部品 1 つ・比較 1 つ」を「かつ�
 
 使える検索条件:
 
-- 比較 (等しい・等しくない・大小・範囲)・部分一致・前方一致・後方一致・空欄かどうか・候補のどれか (In)
+- 比較 (等しい・等しくない・大小・範囲)・部分一致・空欄かどうか・候補のどれか (In)
 - 条件の組み合わせ (かつ・または・否定)
 - LinkField の値での検索 (例: 受注を顧客で絞る)
 - LinkField 越しの項目での検索 (例: 受注を顧客の顧客名で絞る。リンク先のリンクの項目も)
@@ -366,7 +371,7 @@ AppSuite の絞り込み条件は「部品 1 つ・比較 1 つ」を「かつ�
 | 部品 | desknet's NEO に任せる | コネクターが絞る |
 |---|---|---|
 | データ ID (`$id`) | 等しい・In (値 50 個まで。値ごとに読む) | 大小 |
-| 文字列 | 等しい・等しくない・部分一致・含まない・前方一致・後方一致・空欄 | In・大小 |
+| 文字列 | 等しい・等しくない・部分一致・含まない・空欄 | In・大小 |
 | 複数行の文字列・リッチテキスト | 部分一致・含まない・空欄 | 等しい・In |
 | ラジオボタン・プルダウン | 等しい・等しくない・In・In でない・空欄 | 部分一致 |
 | 数値・日付 | 等しい・等しくない・大小・空欄 | In |
@@ -397,7 +402,7 @@ LinkField 越しの項目・子の一覧の項目での検索は、コネクタ�
 集計 (件数・重複なしの件数・合計・平均・最小・最大を項目ごとにまとめる機能) が使えます。軸・条件・集計後の絞り込み・並び・上位の件数・クロス集計も使えます。
 
 - **AppSuite に集計の機能は無いので、条件に合うデータを全部読んでコネクターが集計します** (`MaxRows` まで。超えたらエラー)。件数の多いアプリの集計には、期間などの条件を必ず付けてください
-- 日付・日時の項目を期間 (年・四半期・月・週・日・時) でまとめる軸も使えます。コネクターが読んだ値を DB (PostgreSQL) と同じ意味で丸めます (週は月曜始まり・年と四半期は年度の開始月で切る)。空欄の日付は 1 つのまとまりになります
+- 日付・日時の項目を期間 (年・四半期・月・週・日・時) でまとめる軸も使えます。コネクターが読んだ値を DB と同じ意味で丸めます (週は月曜始まり・年と四半期は年度の開始月で切る)。空欄の日付は 1 つのまとまりになります
 - 自動計算の部品は文字として読むので、合計・平均には使えません (件数・軸には使えます)
 - 集計の結果をコネクターが並べるときは、空欄は昇順で後 (DB と同じ)・文字は文字コードの順です
 
@@ -407,16 +412,17 @@ LinkField 越しの項目・子の一覧の項目での検索は、コネクタ�
 |---|---|
 | 新規 | データの登録。desknet's NEO が返したデータ ID が Id になる |
 | 更新 | データ ID を指定して、変更したフィールドだけを更新する。楽観ロックがあれば版も付ける (無ければ版を確かめない) |
-| 削除 | データの削除 (論理削除のモジュールでは、論理削除の部品の更新)。楽観ロック・論理削除の条件があれば、先に読んで確かめてから消す |
+| 削除 | データ ID を指定したデータの削除 (論理削除のモジュールでは、論理削除の部品の更新)。版は確かめない |
 
 - 新規では、空のフィールドを送りません (AppSuite の部品の初期値が入ります)
 - 値を空にした更新は、空の値として送ります
-- 更新・削除しようとしたデータが無いとき・版が違うときは、更新・削除されません (楽観ロックのモジュールでは、ほかの人が先に更新したときと同じエラーになります)
+- 更新しようとしたデータが無いとき・版が違うときは、更新されません (楽観ロックのモジュールでは、ほかの人が先に更新したときと同じエラーになります)。削除しようとしたデータが無いときは、何もしません
 - AppSuite の必須・選択肢に無い値・書式は AppSuite 側で確かめられます。保存が止められたときは、desknet's NEO のメッセージのエラーになります
 - **desknet's NEO への保存はデータ 1 件ごとに確定します。ロールバックはしません。** 同じ保存の中のほかの処理が失敗しても戻りません。
   1 回の保存で AppSuite のデータを複数書く画面 (親と、別のアプリの子の一覧) や、desknet's NEO と DB を一緒に書く画面は、途中まで保存された状態が起こりえます。
   そろっていないと困る組み合わせは、表部品にする (親と一緒に 1 回で保存されます) か、画面を分けてください
-- 一括の追加は 1 件ずつ登録します。途中で失敗したときは、エラーのメッセージに登録済みの件数とデータ ID が入ります (登録済みのデータは残ります)。照合してから続きを保存してください
+- 一括の追加は 1 件ずつ登録します。途中で失敗したときは、登録済みのデータは残ります。失敗した保存の中で desknet's NEO に書き込み済みのデータは、保存の結果 (`ModuleSubmitResult.UnrevertedRecords`) に入ります
+  (Example は `ExceptionHandlerUtils` がエラーのメッセージに書き添えます)。照合してから続きを保存してください
 - 書き込みを送ったあと応答を受け取れなかった場合 (通信の失敗・タイムアウト・サーバー側の失敗・読めない応答) は、実行されたかどうかが分かりません。
   コネクターはやり直さず (二重に登録しないため)、`WriteResultUnknown` のエラーにします。desknet's NEO 側で結果を確かめてください
 - AppSuite の自動処理は、保存のたびに AppSuite の設定どおりに動きます
@@ -454,7 +460,7 @@ switch (result.Status)
 
 | Kind | 内容 |
 |---|---|
-| `NotSupported` | 設定の誤り・コネクターが扱えない操作 (使えない検索条件・SQL の実行・`MaxListFields` の超過など) |
+| `NotSupported` | 設定の誤り・コネクターが扱えない操作 (使えない検索条件・`MaxListFields` の超過など) |
 | `Authentication` | 認証の失敗・アクセス権が無い |
 | `NotFound` | アプリ・データが無い、メタ情報のファイルに無い表・接続先のアプリに無い部品 |
 | `InvalidRequest` | 入力のエラー (読み取り専用の列への書き込み・書けない値など)、`MaxRows` の超過 |
@@ -473,7 +479,7 @@ switch (result.Status)
 - 絞り込み条件は「かつ」だけです。または・否定を含む条件や、部品の種類で使えない比較は、コネクターが広めに読んで絞ります (`MaxRows` まで)
 - 一覧の読み出し 1 回で指定できる部品の数に上限があります (クラウド版は 50)
 - 集計の機能が無いため、集計はデータを読んでコネクターが計算します (`MaxRows` まで)
-- 削除の要求に版を付けられないため、削除の前の版の確かめと削除の間の更新は防げません
+- 削除の要求に版を付けられないため、削除は版を確かめません
 - 日時・時刻は分まで書きます
 - 部品識別子で読み書きするアプリでは、識別子の無い部品を扱えません
 
@@ -492,7 +498,8 @@ switch (result.Status)
 ### いまの作りによるもの
 
 - 保存はデータ 1 件ごとに確定し、ロールバックしません (上の「保存」)
-- SQL・ストアドプロシージャ (ExecuteSqlField・QueryField などの SQL を直接書く機能) は使えません
+- SQL・ストアドプロシージャ (ExecuteSqlField・QueryField などの SQL を直接書く機能) は使えません。ExecuteSqlField のあるモジュールは、desknet's NEO のデータソースでは保存できません
+- 前方一致・後方一致の検索はありません (部分一致を使います)
 - 選択肢はメタ情報の更新のときに取り込むだけです。画面の候補は Enum の定義から出します
 - アプリの定義はメタ情報のファイルから読みます。AppSuite で部品を変えたら、デザイナでメタ情報を更新してデザインを配り直してください
 - AppSuite のアプリと DB のテーブルは結合できません。結べるのは同じデータソースのアプリ同士です

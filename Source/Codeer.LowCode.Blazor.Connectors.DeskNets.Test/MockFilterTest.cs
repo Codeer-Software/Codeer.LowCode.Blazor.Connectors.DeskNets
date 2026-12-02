@@ -1,6 +1,6 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness;
-using Codeer.LowCode.Blazor.DataIO.Db;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Match;
 using System.Globalization;
@@ -131,27 +131,19 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             => await AssertLeafAsync("Customer", Not(Match("Address.Value", MatchComparison.Like, "東京")),
                 r => Like(S(r, "住所"), "東京") is { } v ? !v : null, true, Op("not_includes"), Op("is_not_null"));
 
-        async Task<List<string>> IdsBySqlAsync(string where, object? value, string type = "text")
-        {
-            var rows = await _h.Accessor.QueryAsync(TestConnections.DataSourceName, $"""select "$id" from "Customer" where {where}""",
-                new() { ["@p0"] = new ParamAndRawDbTypeName { Value = value, RawDbTypeName = type } });
-            return rows.Select(e => Convert.ToString(e["$id"], CultureInfo.InvariantCulture)!).ToList();
-        }
+        //条件をコネクターに直接渡して読む (本体が列の型に直せない値など、本体を通すと届かない形)
+        async Task<List<string>> IdsByConditionAsync(string table, ConnectorCondition condition)
+            => (await _h.Connector.SelectAsync(Parts.Select(table, condition, "$id"))).Values().Select(e => e!).ToList();
 
         [Test]
-        public async Task 前方一致と後方一致は正確()
+        public async Task 部分一致の文字の記号はそのままの文字として含むに写す()
         {
-            //本体と同じ形 (like @p escape @p)
-            async Task<List<string>> LikeAsync(string pattern)
-                => (await _h.Accessor.QueryAsync(TestConnections.DataSourceName, """select "$id" from "Customer" where "顧客コード" like @p0 escape @p1""", new()
-                {
-                    ["@p0"] = new ParamAndRawDbTypeName { Value = pattern, RawDbTypeName = "text" },
-                    ["@p1"] = new ParamAndRawDbTypeName { Value = "\\", RawDbTypeName = "text" },
-                })).Select(e => Convert.ToString(e["$id"], CultureInfo.InvariantCulture)!).ToList();
-            Assert.That(await LikeAsync("C-00%"), Is.EquivalentTo(Enumerable.Range(1, 9).Select(e => e.ToString(CultureInfo.InvariantCulture))));
-            Assert.That(_h.Reads("list_data", "@customers").Last().Get("filter"), Does.Contain(Op("starts_with")));
-            Assert.That(await LikeAsync("%5"), Is.EquivalentTo(new[] { "5", "15" }));
-            Assert.That(_h.Reads("list_data", "@customers").Last().Get("filter"), Does.Contain(Op("ends_with")));
+            //本体は部分一致を元の文字のまま渡す (% や _ は普通の文字。前方一致・後方一致の形は来ない)
+            _h.Mock.UpdateRecord("@customers", 3, new JsonObject { ["住所"] = "100%_ビル" });
+            _h.Mock.ClearRequests();
+            Assert.That(await IdsAsync("Customer", Match("Address.Value", MatchComparison.Like, "0%_ビ")), Is.EqualTo(new[] { "3" }));
+            Assert.That(_h.Reads("list_data", "@customers").Last().Get("filter"), Does.Contain(Op("includes")).And.Contain("0%_ビ"));
+            Assert.That(await IdsAsync("Customer", Match("Address.Value", MatchComparison.Like, "%")), Is.EqualTo(new[] { "3" }));
         }
 
         [Test]
@@ -194,8 +186,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         [Test]
         public async Task 列の種類で表せない値はどの行とも一致しない()
         {
-            Assert.That(await IdsBySqlAsync("\"与信限度額\" = @p0", "abc"), Is.Empty);
-            Assert.That(await IdsBySqlAsync("\"取引開始日\" = @p0", "2020-13-45"), Is.Empty);
+            Assert.That(await IdsByConditionAsync("Customer", Parts.Eq("与信限度額", "abc")), Is.Empty);
+            Assert.That(await IdsByConditionAsync("Customer", Parts.Eq("取引開始日", "2020-13-45")), Is.Empty);
         }
 
         // ---------------------------------------------------------------- 日時・時刻
@@ -260,18 +252,16 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         [Test]
         public async Task 添付と自動計算の空の判定と表部品の拒否()
         {
-            async Task<List<string>> OrdersBySqlAsync(string where)
-                => (await _h.Accessor.QueryAsync(TestConnections.DataSourceName, $"""select "$id" from "Order" where {where}""", new()))
-                    .Select(e => Convert.ToString(e["$id"], CultureInfo.InvariantCulture)!).ToList();
+            Task<List<string>> OrdersAsync(ConnectorCondition condition) => IdsByConditionAsync("Order", condition);
 
             //添付は is_null に写す
-            Assert.That(await OrdersBySqlAsync("\"資料\" is not null"), Is.EquivalentTo(new[] { "1", "5" }));
+            Assert.That(await OrdersAsync(Parts.IsNull("資料", true)), Is.EquivalentTo(new[] { "1", "5" }));
             Assert.That(_h.Reads("list_data", "@orders").Last().Get("filter"), Does.Contain(Op("is_not_null")));
             //自動計算は写さない (メモリ)。表部品は一覧の応答に値が入るとは限らないので断る
             _h.Mock.ClearRequests();
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => OrdersBySqlAsync("\"明細\" is null"))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => OrdersAsync(Parts.IsNull("明細")))!;
             Assert.That(e.Kind, Is.EqualTo(DeskNetsErrorKind.NotSupported));
-            Assert.That(await OrdersBySqlAsync("\"合計金額\" is null"), Is.Empty);
+            Assert.That(await OrdersAsync(Parts.IsNull("合計金額")), Is.Empty);
             Assert.That(_h.Reads("list_data", "@orders").Select(e => e.Get("filter")), Is.All.Null);
         }
 

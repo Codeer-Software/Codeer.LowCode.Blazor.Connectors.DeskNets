@@ -103,8 +103,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                     DeskNetsColumnKind.Number => (typeof(decimal), "numeric"),
                     DeskNetsColumnKind.Date => (typeof(DateOnly), "date"),
                     DeskNetsColumnKind.Time => (typeof(TimeOnly), "time"),
-                    //タイムゾーンなし (desknet's NEO の値のまま。DateTimeField の SaveAsUtc はオフのまま使う)
-                    DeskNetsColumnKind.DateTime => (typeof(DateTime), "timestamp"),
+                    //タイムゾーンなし (desknet's NEO の値のまま。IsUtcInstant は立てない = DateTimeField の SaveAsUtc はオフのまま使う)
+                    DeskNetsColumnKind.DateTime => (typeof(DateTime), "datetime"),
                     DeskNetsColumnKind.Files => (typeof(string), FilesRawTypeName),
                     DeskNetsColumnKind.Choices or DeskNetsColumnKind.Entities or DeskNetsColumnKind.Rows => (typeof(string), "text"),
                     _ => (typeof(string), "varchar"),
@@ -114,7 +114,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                     Name = column.Name,
                     NetTypeFullName = netType.FullName!,
                     RawDbTypeName = rawType,
-                    //NOT NULL にすると本体が空の値を型の既定値に置き換えて書いてしまうので、全部 null を許す
+                    //必須かどうかは AppSuite のアプリの設定が決める (定義からは取り込まない) ので、全部 null を許す
                     IsNullable = true,
                 });
             }

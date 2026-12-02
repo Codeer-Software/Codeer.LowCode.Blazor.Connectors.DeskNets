@@ -251,17 +251,17 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
-        public async Task 版つきの削除は版を確かめてから消す()
+        public async Task 楽観ロックつきのモジュールの削除は版を確かめずに消す()
         {
-            //本体の物理削除は版を条件に入れない (ModuleDataIOForDb)。版つきの delete の SQL を直接渡して確かめる
-            const string sql = """delete from "Customer" where "$id"=@pid0 and "$revision"=@poptimistic_current""";
+            //本体は物理削除にキーだけを渡す (版は来ない)。読んだあとに版が進んだ行でも消える
+            var row = (await _h.IO.GetListAsync(new SearchCondition("CustomerLocked") { Condition = Match("Id.Value", MatchComparison.Equal, "2") }, 0)).Items.Single();
             _h.Mock.UpdateRecord("@customers", 2, new JsonObject { ["電話番号"] = "03-9999-9999" });
+            var delete = Delete("CustomerLocked", "2");
+            delete.Delete[0].OptimisticLockingFieldData = Field<OptimisticLockingFieldData>(row, SystemFieldNames.OptimisticLocking);
 
-            Assert.That(await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, sql, new() { ["@pid0"] = "2", ["@poptimistic_current"] = 3L }), Is.EqualTo(0));
-            Assert.That(_h.Requests("delete_data"), Is.Empty);
-            Assert.That(Customer(2), Is.Not.Null);
+            AssertSucceeded((await _h.SubmitAsync(delete)).Single());
 
-            Assert.That(await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, sql, new() { ["@pid0"] = "2", ["@poptimistic_current"] = 4L }), Is.EqualTo(1));
+            Assert.That(_h.Commands.Deletes.Single().Key.Select(e => e.ColumnName), Is.EqualTo(new[] { "$id" }));
             Assert.That(_h.Mock.GetDataIds("@customers"), Does.Not.Contain(2L));
         }
 
@@ -277,11 +277,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
-        public async Task 無いレコードの削除は消さずに0行()
+        public async Task 無いレコードの削除は消さずに何もしない()
         {
-            var count = await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0""", new() { ["@pid0"] = "999" });
+            await _h.Connector.DeleteAsync(Parts.Delete("Customer", 999m));
 
-            Assert.That(count, Is.EqualTo(0));
             Assert.That(_h.Mock.GetDataIds("@customers"), Has.Count.EqualTo(15));
         }
 
@@ -346,10 +345,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         [Test]
         public async Task 削除の権限の無いキーの削除はエラーで0行にしない()
         {
-            var (accessor, io) = _h.CreateIO(MockHarness.DefaultConnectionString(MockHarness.NoDeleteKey));
+            var (connector, io) = _h.CreateIO(MockHarness.DefaultConnectionString(MockHarness.NoDeleteKey));
 
             var result = (await io.SubmitWithTransactionAsync(new() { Delete("Customer", "1") })).Single();
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0""", new() { ["@pid0"] = "1" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => connector.DeleteAsync(Parts.Delete("Customer", 1m)))!;
 
             Assert.That(result.ExceptionMessage, Does.Contain(MockErrorNo.NoPermission.ToString(CultureInfo.InvariantCulture)));
             Assert.That(e.ErrorNo, Is.EqualTo(MockErrorNo.NoPermission.ToString(CultureInfo.InvariantCulture)));
@@ -376,8 +375,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         {
             _h.Mock.DisconnectAfterWrite(e => e.Action == "update_data");
 
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """update "Customer" set "顧客名"=@p0 where "$id"=@pid0""",
-                new() { ["@p0"] = "切れた", ["@pid0"] = "1" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.UpdateAsync(Parts.Update("Customer", "$id", 1m, ("顧客名", "切れた"))))!;
 
             Assert.That(e.Kind, Is.EqualTo(DeskNetsErrorKind.WriteResultUnknown));
             Assert.That(_h.Requests("update_data"), Has.Count.EqualTo(1));
@@ -402,7 +400,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         {
             _h.Mock.FailNext(429, when: e => e.Action == "delete_data");
 
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0""", new() { ["@pid0"] = "1" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.DeleteAsync(Parts.Delete("Customer", 1m)))!;
 
             Assert.That(e.Kind, Is.EqualTo(DeskNetsErrorKind.ServiceUnavailable));
             Assert.That(_h.Requests("delete_data"), Has.Count.EqualTo(1));

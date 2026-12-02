@@ -6,7 +6,7 @@ desknet's NEO のモックにつないで、顧客・商品・受注 (表部品�
 
 | フォルダ | 内容 |
 |---|---|
-| `LowCodeApp.Server` / `LowCodeApp.Client` / `LowCodeApp.Client.Shared` | Web アプリ。コネクターの組み込みは `LowCodeApp.Server/Infrastructure/DataService.cs` の 2 行。添付ファイルのフィールドの組み込みは下の「添付ファイル」 |
+| `LowCodeApp.Server` / `LowCodeApp.Client` / `LowCodeApp.Client.Shared` | Web アプリ。コネクターの組み込みは `LowCodeApp.Server/Infrastructure/DataService.cs` (`DbAccess`)。添付ファイルのフィールドの組み込みは下の「添付ファイル」 |
 | `LowCodeApp.Designer` | コネクターを組み込んだデザイナ |
 | `Design` | デザインのプロジェクト (`app.clprj`)。モジュール `Customer` / `Product` / `PriceHistoryLine` / `Order` / `OrderLine` (desknet's NEO)、`OrdersByCustomer` (見本の画面) と `AppUser` (ログインするユーザー・SQLite) |
 | `Data/main.sql` | ログインするユーザーの表と、最初のユーザー (admin / admin)・desknet's NEO のアカウントでログインするユーザー (山田 太郎) |
@@ -116,7 +116,7 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 添付ファイルのフィールドのために、Example には次の組み込みがあります。
 
 - `LowCodeApp.Client.Shared` がフィールドのプロジェクト (`Codeer.LowCode.Blazor.Connectors.DeskNets`) を参照し、`AppInfoService` のコンストラクタと `LowCodeApp.Server/Program.cs` で `DeskNetsFieldsInitializer.Initialize()` を呼びます
-- `DataService` の `DeskNets` プロパティ (`DeskNetsDbAccessor`)
+- `DataService` の `DbAccess` プロパティ (コネクターを渡した `DbAccessor`)
 - ダウンロードの口 `LowCodeApp.Server/Controllers/DeskNetsAttachmentsController.cs` (ログインが要る・そのレコードのその部品のファイルだけ返す)
 
 DB とデザインの置き場所は `LowCodeApp.Server/appsettings.Development.json` (`ConnectionStrings:Main`・`DesignFileDirectory`) です。環境変数 `ConnectionStrings__Main`・`DesignFileDirectory` でも上書きできます。

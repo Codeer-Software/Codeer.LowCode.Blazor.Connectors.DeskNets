@@ -1,5 +1,6 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.DesignLogic.Check;
 using Codeer.LowCode.Blazor.OperatingModel;
@@ -68,19 +69,20 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
     }
 
     /// <summary>
-    /// 本体の ModuleDataIO を DeskNetsDbAccessor (中身は FakeDeskNets) で動かす。データソース名は "DN"。
+    /// 本体の ModuleDataIO を DeskNetsConnector (中身は FakeDeskNets) で動かす。データソース名は "DN"。
     /// モジュール: Customer (Id = $id・Region へのリンク・添付 Files) / CustomerLocked ($revision で楽観ロック) / CustomerSoft (Deleted で論理削除) /
     /// CustomerSoftLocked (論理削除 + 楽観ロック) / Region (Id = Code) / Order (表部品 Lines = ListField の DbColumn) / OrderLine (行モジュール) / Task (部品識別子のアプリ)
     /// </summary>
     public sealed class DeskNetsHarness : IDisposable
     {
         public FakeDeskNets Fake { get; } = new();
-        public RecordingDbAccessor Inner { get; } = new();
         public List<TimeSpan> Delays { get; } = new();
         internal DeskNetsConnection Connection { get; }
-        public DeskNetsDbAccessor Accessor { get; }
-        /// <summary>本体が組んだ SQL の記録 (ModuleDataIO はこれを通して Accessor を呼ぶ)。</summary>
-        public SqlLoggingDbAccessor Sql { get; }
+        public DeskNetsConnector Connector { get; }
+        /// <summary>コネクターをそのまま渡したアクセサ (添付ファイルのダウンロードの口に渡す)。</summary>
+        public TestDbAccessor Accessor { get; }
+        /// <summary>本体が渡した問い合わせ・書き込みの部品の記録 (ModuleDataIO はこれを通して Connector を呼ぶ)。</summary>
+        public RecordingConnector Commands { get; }
         public DesignData Design { get; }
         public ModuleDataIO IO { get; }
 
@@ -95,10 +97,18 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
         {
             TestApps.AddApps(Fake);
             Connection = TestConnections.Create(Fake, Delays, extra);
-            Accessor = new DeskNetsDbAccessor(Inner, new[] { Connection }, metadataFile);
-            Sql = new SqlLoggingDbAccessor(Accessor);
+            Connector = new DeskNetsConnector(Connection, metadataFile);
+            //設定の DataSources と同じく desknet's NEO のデータソースも渡す (コネクターのデータソースは GetDataSource で返らない)
+            var dataSource = new Codeer.LowCode.Blazor.SystemSettings.DataSource
+            {
+                Name = TestConnections.DataSourceName,
+                DataSourceType = Codeer.LowCode.Blazor.SystemSettings.DataSourceType.Connector,
+                ConnectionString = TestConnections.ConnectionString(extra),
+            };
+            Accessor = new TestDbAccessor([dataSource]) { Connectors = [Connector] };
+            Commands = new RecordingConnector(Connector);
             Design = CreateDesign();
-            IO = new ModuleDataIO(Design, new Auth(), Sql, null!);
+            IO = new ModuleDataIO(Design, new Auth(), new TestDbAccessor([]) { Connectors = [Commands] }, null!);
         }
 
         public void Dispose() => Fake.Dispose();

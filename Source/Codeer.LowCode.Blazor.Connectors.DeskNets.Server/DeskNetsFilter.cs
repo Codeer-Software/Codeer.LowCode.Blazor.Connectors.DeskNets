@@ -8,7 +8,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// <summary>filter.item (AND)。空なら絞らない。</summary>
         public List<FilterItem> Items { get; } = new();
         /// <summary>
-        /// Items が SQL の条件と同じ行を返すか。false なら Items は「広めの条件」(SQL の条件に合う行を全部含む) で、
+        /// Items が元の条件と同じ行を返すか。false なら Items は「広めの条件」(元の条件に合う行を全部含む) で、
         /// 読んだ行を <see cref="DeskNetsFilter.Evaluate"/> で絞る。
         /// </summary>
         public bool IsExact { get; set; } = true;
@@ -17,7 +17,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
     /// <summary>
     /// 条件の構文木 → AppSuite の絞り込み条件 (filter.item = 部品 1 つ・演算子 1 つの AND) と、読んだ行のメモリでの評価。
     /// not は比較まで押し下げ (ド・モルガン)、and は子ごとに写し、or は同じ選択の部品の = だけをまとめ、ほかは丸ごと「真」に緩める。
-    /// 緩めたら <see cref="MappedFilter.IsExact"/> が false になり、SQL の条件の全体をメモリで評価する (SQL の 3 値の論理)。
+    /// 緩めたら <see cref="MappedFilter.IsExact"/> が false になり、条件の全体をメモリで評価する (3 値の論理 = 空の値との比較は不明)。
     /// </summary>
     static class DeskNetsFilter
     {
@@ -50,7 +50,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
         // ---------------------------------------------------------------- not の押し下げ
 
-        //not を比較まで押し下げる (SQL の 3 値の論理でも成り立つ形だけ)。押し下げられない not (集めた値との一致の not) は残す
+        //not を比較まで押し下げる (3 値の論理でも成り立つ形だけ)。押し下げられない not (集めた値との一致の not) は残す
         static FilterNode PushNot(FilterNode node, bool negate)
         {
             switch (node)
@@ -187,12 +187,9 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (!column.CanFilterNull) return Loose();
                 return (new() { new Leaf(column.Name, op == PredicateOperator.IsNull ? "is_null" : "is_not_null", null) }, true);
             }
-            if (op is PredicateOperator.Like or PredicateOperator.StartsWith or PredicateOperator.EndsWith)
+            if (op == PredicateOperator.Like)
             {
-                var text = (string)predicate.Value!;
-                if (op == PredicateOperator.Like) return MapLike(definition, column.Name, text, false);
-                if (column.PartType != "textbox" || text.Length == 0 || text.Contains('\t')) return Loose();
-                return (new() { new Leaf(column.Name, op == PredicateOperator.StartsWith ? "starts_with" : "ends_with", text) }, true);
+                return MapLike(definition, column.Name, (string)predicate.Value!, false);
             }
             if (predicate.Value == null || !DeskNetsValues.TryConvert(column.Kind, predicate.Value, out var converted)) return Loose();
 
@@ -327,8 +324,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         // ---------------------------------------------------------------- メモリでの評価
 
         /// <summary>
-        /// 読んだ行 (<see cref="DeskNetsValues.ToValues"/> の結果) で条件を評価する。SQL の 3 値の論理 (null = unknown)。
-        /// 文字の "" は null (読んだ時点で null)。文字の一致・部分一致は大文字と小文字を区別する (本体は PostgreSQL の = と like を書く)。
+        /// 読んだ行 (<see cref="DeskNetsValues.ToValues"/> の結果) で条件を評価する。3 値の論理 (空の値との比較は不明 = null)。
+        /// 文字の "" は null (読んだ時点で null)。文字の一致・部分一致は大文字と小文字を区別する。
         /// </summary>
         internal static bool? Evaluate(FilterNode node, DeskNetsTableDefinition definition, Dictionary<string, object?> row)
         {
@@ -381,16 +378,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                     return value != null;
             }
             if (value == null || predicate.Value == null) return null;
-            if (predicate.Operator is PredicateOperator.Like or PredicateOperator.StartsWith or PredicateOperator.EndsWith)
+            if (predicate.Operator == PredicateOperator.Like)
             {
                 var text = value as string ?? DeskNetsValues.KeyText(value);
                 var pattern = predicate.Value as string ?? DeskNetsValues.KeyText(predicate.Value);
-                return predicate.Operator switch
-                {
-                    PredicateOperator.StartsWith => text.StartsWith(pattern, StringComparison.Ordinal),
-                    PredicateOperator.EndsWith => text.EndsWith(pattern, StringComparison.Ordinal),
-                    _ => text.Contains(pattern, StringComparison.Ordinal),
-                };
+                return text.Contains(pattern, StringComparison.Ordinal);
             }
             //列の種類で表せない値との比較は unknown にする (どの行とも一致しない。DB なら型のエラー)
             if (!DeskNetsValues.TryConvert(column.Kind, predicate.Value, out var right)) return null;

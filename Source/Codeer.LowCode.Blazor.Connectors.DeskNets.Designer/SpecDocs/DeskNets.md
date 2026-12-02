@@ -4,7 +4,7 @@
 データソースが desknet's NEO のモジュールは、**DB のテーブルに結び付けたモジュールと同じ作り**で、読み書きの先が AppSuite のアプリのデータになる。
 フィールドもスクリプトも専用のものは無い (添付ファイルだけ専用のフィールド)。URL・JSON・SQL・AppSuite の絞り込み条件を書くことも無い。
 
-desknet's NEO のデータソースかどうかは、データソースの `ConnectionString` が `Provider=DeskNets;` で始まることで分かる (`DataSourceType` は `PostgreSQL` と書かれている)。
+desknet's NEO のデータソースかどうかは、データソースの `ConnectionString` が `Provider=DeskNets;` で始まることで分かる (`DataSourceType` は `Connector`)。
 扱えるアプリは、データソースの `Apps` (`表名:アプリ[:Name|Alias]` の並び) に書かれたものだけ。要るアプリが無ければ、ユーザーにデータソースの設定へ足してもらう (接続の設定は自分で書き換えない)。
 
 テーブルの定義は、プロジェクトのサーバー専用ファイル (`ServerFiles/desknets.<データソース名>.metadata.json`) から読まれる (desknet's NEO には取りに行かない)。
@@ -160,7 +160,7 @@ AppSuite の表部品は、テーブルの定義に親のアプリの文字列�
 
 - 楽観ロック: `Name: "OptimisticLocking"` の OptimisticLockingField (`IncrementVersion: true`) を `DbColumn: "$revision"` に結ぶ。
   読んだときの版と違えば (ほかの人が desknet's NEO か別の画面で先に更新していれば) 保存がエラーになる。版は AppSuite が進める。desknet's NEO のモジュールにはこれを付ける
-- 削除には AppSuite の版の確かめが無いので、コネクターが消す直前に版を読んで確かめる (確かめてから消すまでの間の更新は防げない)
+- 削除には AppSuite の版の確かめが無いので、削除は版を確かめない (読んだあとにほかの人が更新したデータも消える)。版を確かめて消したいなら論理削除にする
 - 論理削除: 削除済みを 1 で持つ数値の部品を AppSuite のアプリに作ってもらい、`Name: "LogicalDelete"` の BooleanField を結ぶ (AppSuite の画面には削除済みのデータも出る)
 - どちらもレイアウトには置かない (DB のモジュールと同じ)
 
@@ -172,7 +172,7 @@ AppSuite の表部品は、テーブルの定義に親のアプリの文字列�
 | フィールド (部品) | desknet's NEO に任せる条件 | コネクターが確かめる条件 (広めに読む) |
 |---|---|---|
 | `$id` | 等しい・In (値 50 個まで) | 大小 |
-| 文字列 | 等しい・等しくない・部分一致・前方一致・後方一致・空欄 | In・大小 |
+| 文字列 | 等しい・等しくない・部分一致・空欄 | In・大小 |
 | 複数行の文字列・リッチテキスト | 部分一致 (含まない も)・空欄 | 等しい・In |
 | ラジオボタン・プルダウン | 等しい・等しくない・In・Not In・空欄 | 部分一致 |
 | 数値 | 等しい・等しくない・大小・空欄 | In |

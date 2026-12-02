@@ -1,6 +1,7 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness;
 using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Match;
@@ -10,7 +11,7 @@ using static Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness.DeskNetsHarn
 
 namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 {
-    /// <summary>書き込み (本体の ModuleDataIO が組んだ insert / update / delete → insert_data / update_data / delete_data)。</summary>
+    /// <summary>書き込み (本体の ModuleDataIO が渡す作成・更新・削除の部品 → insert_data / update_data / delete_data)。</summary>
     [SetUICulture("en-US")]
     public class WriteTest
     {
@@ -50,7 +51,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 
             Assert.That(result.ExceptionMessage, Is.Empty);
             Assert.That(result.DestinationId, Is.EqualTo("101"));
-            Assert.That(_h.Sql.Sqls, Has.Some.Match("^insert into \"Customer\".*returning \"\\$id\""));
+            Assert.That(_h.Commands.Inserts.Single().KeyColumnNames, Is.EqualTo(new[] { "$id" }));
             var insert = _h.Fake.WriteRequests.Single();
             Assert.That((insert.Action, insert.App, insert.IsMultipart), Is.EqualTo(("insert_data", "11", false)));
             //null (Note) は送らない (アプリの初期値を潰さない)
@@ -66,7 +67,6 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
                 ["{{Owner}}"] = "3\t4",
                 ["{{RegionCode}}"] = "R1",
             }));
-            Assert.That(_h.Inner.DataSourceCalls, Is.Empty);
         }
 
         [Test]
@@ -119,7 +119,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
-        public async Task 一括の作成は1件ずつ送り途中で失敗したら作成済みの件数とIDを返す()
+        public async Task 一括の作成は1件ずつ送り途中で失敗したら作成済みの行を結果に載せる()
         {
             var threshold = ModuleDataIO.BulkAddThreshold;
             ModuleDataIO.BulkAddThreshold = 1;
@@ -135,10 +135,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 
                 var results = await _h.SubmitAsync(new ModuleSubmitData { ModuleName = "Customer", Add = adds, NoTemporaryIdResolution = true });
 
-                var message = results.Single().ExceptionMessage;
-                Assert.That(message, Does.Contain("1 of 3 records had been created (ids: 101)").And.Contain("失敗しました。"));
+                //本体はコネクターのデータソースには一括で足さず 1 件ずつ渡し、失敗までに書けた行を結果の UnrevertedRecords に載せる
+                var result = results.Single();
+                Assert.That(result.ExceptionMessage, Does.Contain("失敗しました。"));
+                Assert.That(result.UnrevertedRecords.Select(e => (e.ModuleName, e.Id, e.Kind)), Is.EqualTo(new[] { ("Customer", "101", ChangedRecordKind.Add) }));
                 Assert.That(_h.Fake.WriteRequests.Select(e => e.Param("{{Name}}")), Is.EqualTo(new[] { "A", "B" }));
-                Assert.That(_h.Sql.Sqls.Count(e => e.StartsWith("insert", StringComparison.Ordinal)), Is.EqualTo(1));
+                Assert.That(_h.Commands.Inserts, Has.Count.EqualTo(2));
             }
             finally
             {
@@ -180,21 +182,18 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         [Test]
         public async Task 同じ値でデータIDを書くのは送らず違う値はエラー()
         {
-            var count = await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """update "Customer" set "$id"=@p0,"Name"=@p1 where "$id"=@pid0""",
-                new() { ["@p0"] = "5", ["@p1"] = "B", ["@pid0"] = "5" });
-            Assert.That(count, Is.EqualTo(1));
+            var updated = await _h.Connector.UpdateAsync(Parts.Update("Customer", "$id", 5m, ("$id", 5m), ("Name", "B")));
+            Assert.That(updated.IsUpdated, Is.True);
             Assert.That(Values(_h.Fake.WriteRequests.Single()), Is.EquivalentTo(new Dictionary<string, string> { ["{{revision}}"] = "0", ["{{Name}}"] = "B" }));
 
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """update "Customer" set "$id"=@p0 where "$id"=@pid0""",
-                new() { ["@p0"] = "6", ["@pid0"] = "5" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.UpdateAsync(Parts.Update("Customer", "$id", 5m, ("$id", 6m))))!;
             Assert.That(e.Message, Does.Contain("read-only"));
         }
 
         [Test]
         public void データID以外の列をキーにした書き込みはエラー()
         {
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """update "Customer" set "Name"=@p0 where "Name"=@pid0""",
-                new() { ["@p0"] = "B", ["@pid0"] = "A" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.UpdateAsync(Parts.Update("Customer", "Name", "A", ("Name", "B"))))!;
             Assert.That(e.Message, Does.Contain("cannot be identified by column 'Name'"));
             Assert.That(_h.Fake.DataRequests, Is.Empty);
         }
@@ -224,8 +223,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             //読み直しの get_data も list_data も ng (アクセスキーの誤りなど)
             _h.Fake.Override(e => e.Is("get_data") || e.Is("list_data"), _ => FakeDeskNets.Ng("1", "アクセスキーが正しくありません。"), 2);
 
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """update "Customer" set "Name"=@p0 where "$id"=@pid0""",
-                new() { ["@p0"] = "X", ["@pid0"] = "5" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.UpdateAsync(Parts.Update("Customer", "$id", 5m, ("Name", "X"))))!;
 
             Assert.That(e.ErrorNo, Is.EqualTo("32"));
             Assert.That(_h.Fake.DataRequests.Select(r => r.Action), Is.EqualTo(new[] { "update_data", "get_data", "list_data" }));
@@ -238,7 +236,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             _h.Fake.Override(e => e.Is("delete_data"), _ => FakeDeskNets.Ng("51", "削除できません。"));
             _h.Fake.Override(e => e.Is("get_data"), _ => FakeDeskNets.Ng("3", "参照できません。"));
 
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0""", new() { ["@pid0"] = "5" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.DeleteAsync(Parts.Delete("Customer", 5m)))!;
 
             //list_data では 1 件ある = 無いとは言えない
             Assert.That(e.ErrorNo, Is.EqualTo("51"));
@@ -268,7 +266,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             update.Fields["Name"] = new TextFieldData { Value = name };
             update.Fields[SystemFieldNames.OptimisticLocking] = row.Fields[SystemFieldNames.OptimisticLocking];
             _h.Fake.ClearRequests();
-            _h.Sql.Log.Clear();
+            _h.Commands.Clear();
             return (await _h.SubmitAsync(new ModuleSubmitData { ModuleName = "CustomerLocked", Id = "5", Update = new() { update } })).Single();
         }
 
@@ -280,8 +278,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             var result = await UpdateLockedAsync("X");
 
             Assert.That(result.ExceptionMessage, Is.Empty);
-            var sql = _h.Sql.Sqls.Single(e => e.StartsWith("update", StringComparison.Ordinal));
-            Assert.That(sql, Does.Match("set .*\"\\$revision\"=@").And.EndWith("\"$revision\"=@poptimistic_current"));
+            //本体は読んだときの版を ExpectedVersion に、進めた版を書く値に入れて渡す (書く値の版は送らない)
+            var command = _h.Commands.Updates.Single();
+            Assert.That((command.ExpectedVersion!.ColumnName, MockTestUtil.KeyText(command.ExpectedVersion.Value)), Is.EqualTo(("$revision", "3")));
+            Assert.That(command.Values.Select(e => e.ColumnName), Does.Contain("$revision"));
             var request = _h.Fake.DataRequests.Single();
             Assert.That(Values(request), Is.EquivalentTo(new Dictionary<string, string> { ["{{revision}}"] = "3", ["{{Name}}"] = "X" }));
         }
@@ -319,11 +319,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             _h.Fake.Override(e => e.Is("get_data"), _ => FakeDeskNets.Ok(new JsonObject { ["record"] = CustomerRecord(5, "A", null, 2) }), 2);
 
             //版 0 で読んだ行の更新 (送る前の確かめで今の版 2 を読む)
-            var count = await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName,
-                """update "Customer" set "Name"=@p0 where "$id"=@pid0 and "$revision"=@poptimistic_current""",
-                new() { ["@p0"] = "X", ["@pid0"] = "5", ["@poptimistic_current"] = 0 });
+            var command = Parts.Update("Customer", "$id", 5m, ("Name", "X"));
+            command.ExpectedVersion = Parts.Value("$revision", 0m);
+            var updated = await _h.Connector.UpdateAsync(command);
 
-            Assert.That(count, Is.EqualTo(0));
+            Assert.That(updated.IsUpdated, Is.False);
             Assert.That(_h.Fake.WriteRequests, Is.Empty);
         }
 
@@ -337,32 +337,34 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             Assert.That(results.Single().ExceptionMessage, Is.Empty);
             var delete = _h.Fake.DataRequests.Single();
             Assert.That(delete.Form, Is.EqualTo(new KeyValuePair<string, string>[] { new("action", "delete_data"), new("app_id", "11"), new("data_id", "5") }));
-            Assert.That(_h.Sql.Sqls.Single(e => e.StartsWith("delete", StringComparison.Ordinal)), Is.EqualTo("delete from \"Customer\" where \"$id\"=@pid0"));
+            Assert.That(_h.Commands.Deletes.Single().Key.Select(e => (e.ColumnName, MockTestUtil.KeyText(e.Value))), Is.EqualTo(new[] { ("$id", "5") }));
         }
 
         [Test]
-        public async Task 削除のngで行が無ければ0行で行があればngのメッセージ()
+        public async Task 削除のngで行が無ければ何もせず行があればngのメッセージ()
         {
             _h.Fake.Override(e => e.Is("delete_data"), _ => FakeDeskNets.Ng("51", "削除できません。"), 2);
-            Assert.That(await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0""", new() { ["@pid0"] = "5" }), Is.EqualTo(0));
+            await _h.Connector.DeleteAsync(Parts.Delete("Customer", 5m));
+            Assert.That(_h.Fake.DataRequests.Select(r => r.Action), Is.EqualTo(new[] { "delete_data", "get_data", "list_data" }));
 
             _h.SetCustomers(CustomerRecord(5, "A"));
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0""", new() { ["@pid0"] = "5" }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.DeleteAsync(Parts.Delete("Customer", 5m)))!;
             Assert.That(e.Message, Does.Contain("削除できません。"));
         }
 
         [Test]
-        public async Task 版つきの削除は版を含めた条件で数えてから消す()
+        public async Task 楽観ロックつきのモジュールの削除も版を確かめずにキーだけで消す()
         {
+            //本体は削除にキーだけを渡す (版・ほかの条件は来ない)。古い版で読んだ行でも削除は送られる
             _h.SetCustomers(CustomerRecord(5, "A", null, 3));
-            var count = await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0 and "$revision"=@poptimistic_current""",
-                new() { ["@pid0"] = "5", ["@poptimistic_current"] = 2 });
-            Assert.That(count, Is.EqualTo(0));
-            Assert.That(_h.Fake.WriteRequests, Is.Empty);
+            var results = await _h.SubmitAsync(new ModuleSubmitData
+            {
+                ModuleName = "CustomerLocked",
+                Delete = new() { new ModuleDeleteInfo { ModuleName = "CustomerLocked", Id = "5", OptimisticLockingFieldData = new OptimisticLockingFieldData { Value = Codeer.LowCode.Blazor.Repository.MultiTypeValue.Create(2) } } },
+            });
 
-            count = await _h.Accessor.ExecuteAsync(TestConnections.DataSourceName, """delete from "Customer" where "$id"=@pid0 and "$revision"=@poptimistic_current""",
-                new() { ["@pid0"] = "5", ["@poptimistic_current"] = 3 });
-            Assert.That(count, Is.EqualTo(1));
+            Assert.That(results.Single().ExceptionMessage, Is.Empty);
+            Assert.That(_h.Commands.Deletes.Single().Key.Select(e => e.ColumnName), Is.EqualTo(new[] { "$id" }));
             Assert.That(_h.Fake.WriteRequests.Single().Action, Is.EqualTo("delete_data"));
         }
 
@@ -525,7 +527,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             SetCustomerWithFile("https://other.example.com/x/zdownload.cgi?cmd=get&id=900");
             _h.Fake.Downloads["/cgi-bin/dneo/zdownload.cgi?cmd=get&id=900"] = new byte[] { 1, 2, 3 };
 
-            var file = await _h.Accessor.GetAttachmentAsync(_h.IO, _h.Design, "Customer", "5", "Files", "900");
+            var file = await DeskNetsAttachments.GetAttachmentAsync(_h.Accessor, _h.IO, _h.Design, "Customer", "5", "Files", "900");
 
             Assert.That(file, Is.Not.Null);
             Assert.That((file!.FileName, file.Content), Is.EqualTo(("見積.pdf", new byte[] { 1, 2, 3 })));
@@ -546,7 +548,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             SetCustomerWithFile("https://example.com/cgi-bin/dneo/zdownload.cgi?id=900");
             _h.Fake.Downloads["/cgi-bin/dneo/zdownload.cgi?id=900"] = new byte[] { 1 };
 
-            Assert.That(await _h.Accessor.GetAttachmentAsync(_h.IO, _h.Design, module, id, field, attachmentId), Is.Null);
+            Assert.That(await DeskNetsAttachments.GetAttachmentAsync(_h.Accessor, _h.IO, _h.Design, module, id, field, attachmentId), Is.Null);
             Assert.That(_h.Fake.Requests.Where(e => e.Method == HttpMethod.Get), Is.Empty);
         }
 
@@ -555,7 +557,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         {
             SetCustomerWithFile("https://example.com/cgi-bin/dneo/zdownload.cgi?id=900");
             _h.Fake.Override(e => e.Method == HttpMethod.Get, _ => FakeDeskNets.Ng("61", "権限がありません。"));
-            Assert.That(await _h.Accessor.GetAttachmentAsync(_h.IO, _h.Design, "Customer", "5", "Files", "900"), Is.Null);
+            Assert.That(await DeskNetsAttachments.GetAttachmentAsync(_h.Accessor, _h.IO, _h.Design, "Customer", "5", "Files", "900"), Is.Null);
         }
 
         [Test]

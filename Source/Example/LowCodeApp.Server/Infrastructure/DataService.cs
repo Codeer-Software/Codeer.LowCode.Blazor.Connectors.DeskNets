@@ -9,11 +9,11 @@ namespace LowCodeApp.Server.Infrastructure
 {
     public class DataService : IAuthenticationContext, IAsyncDisposable
     {
+        //モジュールとユーザーの表を読み書きするアクセサ (desknet's NEO のデータソースはコネクター、それ以外は SQL)。
+        //ログイン (LoginAccountStore など)・添付ファイルのダウンロードの口にもこれを渡す
         public DbAccessor DbAccess { get; }
         public TemporaryFileManager TemporaryFileManager { get; }
         public CustomizedModuleDataIO ModuleDataIO { get; }
-        //desknet's NEO のデータソースを受け持つアクセサ (添付ファイルのダウンロードで使う)
-        public DeskNetsDbAccessor DeskNets { get; }
         //このリクエストが使うデザイン (最初に参照した時点の版に固定)
         public RequestDesign Design { get; }
         readonly IHttpContextAccessor? _httpContextAccessor;
@@ -23,12 +23,14 @@ namespace LowCodeApp.Server.Infrastructure
         {
             _httpContextAccessor = httpContextAccessor;
             Design = design ?? new RequestDesign();
-            DbAccess = new DbAccessor(SystemConfig.Instance.DataSources);
+            //desknet's NEO のデータソースはコネクターが、それ以外は DbAccessor が SQL で受け持つ。アプリの定義は配られたデザインのメタ情報のファイルから読む
+            var metadataFile = DeskNetsMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory);
+            DbAccess = new DbAccessor(SystemConfig.Instance.DataSources)
+            {
+                Connectors = DeskNetsConnection.FromDataSources(SystemConfig.Instance.DataSources).Select(e => new DeskNetsConnector(e, metadataFile)).ToArray(),
+            };
             TemporaryFileManager = new TemporaryFileManager(DbAccess, SystemConfig.Instance.TemporaryFileTableInfo, FileStorageTable.Storages, this);
-            //desknet's NEO のデータソースはコネクターが、それ以外は DbAccess が受け持つ。アプリの定義は配られたデザインのメタ情報のファイルから読む
-            DeskNets = new DeskNetsDbAccessor(DbAccess, DeskNetsConnection.FromDataSources(SystemConfig.Instance.DataSources),
-                DeskNetsMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory));
-            ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, DeskNets, TemporaryFileManager);
+            ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, DbAccess, TemporaryFileManager);
         }
 
         //リクエストの外 (ジョブなど) で、そのユーザーの権限で使う DataService

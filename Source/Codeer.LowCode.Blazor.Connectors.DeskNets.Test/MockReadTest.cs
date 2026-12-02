@@ -96,7 +96,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             Assert.That(Text(product, "Description"), Is.EqualTo("<p>A4 コピー用紙 500 枚 の説明です。</p>"));
             Assert.That(Text(product, "Margin"), Is.EqualTo("180"));
 
-            var definition = (await _h.Accessor.GetCustomTableDefinitionsAsync(TestConnections.DataSourceName, "Product"))!;
+            var definition = (await _h.Connector.GetTableDefinitionAsync("Product"))!;
             var columns = definition.Columns.Select(e => e.Name).ToList();
             Assert.That(columns, Does.Contain("product_code").And.Contain("$id").And.Contain("$revision"));
             Assert.That(columns, Does.Not.Contain("社内メモ").And.Not.Contain("商品コード"));

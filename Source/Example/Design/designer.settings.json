@@ -7,7 +7,7 @@
     },
     {
       "Name": "DeskNets",
-      "DataSourceType": "PostgreSQL"
+      "DataSourceType": "Connector"
     }
   ],
   "FileStorageNames": [

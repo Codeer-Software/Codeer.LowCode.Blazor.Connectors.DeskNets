@@ -1,6 +1,6 @@
 namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 {
-    /// <summary>desknet's NEO の添付ファイル 1 つ (<see cref="DeskNetsDbAccessor.GetAttachmentAsync"/> の結果)。</summary>
+    /// <summary>desknet's NEO の添付ファイル 1 つ (<see cref="DeskNetsAttachments.GetAttachmentAsync"/> の結果)。</summary>
     public sealed class DeskNetsAttachmentFile
     {
         internal DeskNetsAttachmentFile(string fileName, byte[] content)
