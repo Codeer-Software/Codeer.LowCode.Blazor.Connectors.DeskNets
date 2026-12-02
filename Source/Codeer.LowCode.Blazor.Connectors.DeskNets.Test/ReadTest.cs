@@ -1,6 +1,7 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness;
 using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.DataIO.Db;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -11,7 +12,7 @@ using static Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness.DeskNetsHarn
 
 namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 {
-    /// <summary>読み出し (本体の ModuleDataIO が組んだ SQL → AppSuite の list_data / count_data / get_data)。</summary>
+    /// <summary>読み出し (本体の ModuleDataIO が渡す読み出しの部品 → AppSuite の list_data / count_data / get_data)。</summary>
     [SetUICulture("en-US")]
     public class ReadTest
     {
@@ -263,8 +264,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         [Test]
         public void 部品の無い列の条件はNotFound()
         {
-            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Accessor.QueryAsync(TestConnections.DataSourceName,
-                """select "$id" from "Customer" where "Nothing"=@p0""", new() { ["@p0"] = new ParamAndRawDbTypeName { Value = "x", RawDbTypeName = "text" } }))!;
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => _h.Connector.SelectAsync(Parts.Select("Customer", Parts.Eq("Nothing", "x"), "$id")))!;
             Assert.That(e.Kind, Is.EqualTo(DeskNetsErrorKind.NotFound));
         }
 
@@ -432,32 +432,33 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
                 CustomerRecord(2, "B", null, 1, ("Credit", "20")),
                 CustomerRecord(3, "C"));
 
-            var rows = await _h.Accessor.QueryAsync(TestConnections.DataSourceName,
-                """select count(*) as "count", sum("Credit") as "s", max("Credit") as "m" from "Customer" """, new());
+            var result = await _h.Connector.AggregateAsync(new ConnectorAggregateQuery
+            {
+                Source = new ConnectorRowSource { Table = "Customer" },
+                Measures =
+                {
+                    new ConnectorAggregateMeasure { Function = AggregateFunction.Count },
+                    new ConnectorAggregateMeasure { Function = AggregateFunction.Sum, Column = Parts.Col("Credit") },
+                    new ConnectorAggregateMeasure { Function = AggregateFunction.Max, Column = Parts.Col("Credit") },
+                },
+            });
 
-            Assert.That(rows.Single()["count"], Is.EqualTo(3));
-            Assert.That(Convert.ToDecimal(rows.Single()["s"]), Is.EqualTo(30m));
-            Assert.That(Convert.ToDecimal(rows.Single()["m"]), Is.EqualTo(20m));
+            var values = result.Rows.Single().MeasureValues;
+            Assert.That(values.Select(e => Convert.ToDecimal(e)), Is.EqualTo(new[] { 3m, 30m, 20m }));
+            Assert.That((result.TotalCount, result.GroupCount), Is.EqualTo((3, 1)));
         }
 
         // ---------------------------------------------------------------- 振り分け・定義
 
         [Test]
-        public async Task desknetsでないデータソースは包んだIDbAccessorに渡る()
+        public async Task 表の定義は列の型を返しデータソースはSQLのデータソースとして見せない()
         {
-            await _h.Accessor.QueryAsync("Other", "select 1", new());
-            Assert.That(_h.Inner.DataSourceCalls, Is.EqualTo(new[] { "QueryAsync:Other" }));
-            Assert.That(_h.Fake.Requests, Is.Empty);
-        }
-
-        [Test]
-        public async Task 表の定義は本体にPostgreSQLとして列の型を返す()
-        {
-            Assert.That(_h.Accessor.GetDataSource(TestConnections.DataSourceName)!.DataSourceType, Is.EqualTo(Codeer.LowCode.Blazor.SystemSettings.DataSourceType.PostgreSQL));
-            var table = (await _h.Accessor.GetCustomTableDefinitionsAsync(TestConnections.DataSourceName, "Customer"))!;
+            Assert.That(_h.Accessor.GetDataSource(TestConnections.DataSourceName), Is.Null);
+            Assert.That(_h.Accessor.GetConnector(TestConnections.DataSourceName), Is.SameAs(_h.Connector));
+            var table = (await _h.Connector.GetTableDefinitionAsync("Customer"))!;
             string Type(string name) => table.Columns.Single(e => e.Name == name).RawDbTypeName;
             Assert.That(new[] { Type("$id"), Type("$revision"), Type("Name"), Type("Credit"), Type("StartDate"), Type("OpenTime"), Type("LastContact"), Type("Files") },
-                Is.EqualTo(new[] { "numeric", "numeric", "varchar", "numeric", "date", "time", "timestamp", "desknets_files" }));
+                Is.EqualTo(new[] { "numeric", "numeric", "varchar", "numeric", "date", "time", "datetime", "desknets_files" }));
         }
     }
 }

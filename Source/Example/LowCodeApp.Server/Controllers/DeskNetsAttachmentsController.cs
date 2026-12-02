@@ -1,4 +1,5 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets;
+using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using LowCodeApp.Server.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -6,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace LowCodeApp.Server.Controllers
 {
-    //desknet's NEO の添付ファイルのフィールドのダウンロード。読めるかの判定 (レコード・フィールドの権限・そのレコードの添付か) は GetAttachmentAsync が持つ
+    //desknet's NEO の添付ファイルのフィールドのダウンロード。読めるかの判定 (レコード・フィールドの権限・そのレコードの添付か) は DeskNetsAttachments.GetAttachmentAsync が持つ
     [Authorize, AutoValidateAntiforgeryToken]
     [ApiController]
     public class DeskNetsAttachmentsController : ControllerBase, IAsyncDisposable
@@ -28,7 +29,7 @@ namespace LowCodeApp.Server.Controllers
         public async Task<IActionResult> DownloadAsync(string? module, string? id, string? field, string? attachmentId)
         {
             _audit.AddTarget(module ?? string.Empty, id, $"DeskNetsAttachment:{field}");
-            var file = await _dataService.DeskNets.GetAttachmentAsync(_dataService.ModuleDataIO, _dataService.Design.DesignData, module, id, field, attachmentId);
+            var file = await DeskNetsAttachments.GetAttachmentAsync(_dataService.DbAccess, _dataService.ModuleDataIO, _dataService.Design.DesignData, module, id, field, attachmentId);
             if (file == null) return NotFound();
             //ブラウザで開かせない (保存させる)。ファイル名は File が Content-Disposition に符号化して入れる
             Response.Headers.XContentTypeOptions = "nosniff";

@@ -1,5 +1,6 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -43,10 +44,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
         internal DeskNetsConnection Connection { get; private set; } = null!;
         /// <summary>読み出しのやり直しで待とうとした時間 (実際には待たない)。</summary>
         public List<TimeSpan> Delays { get; } = new();
-        public RecordingDbAccessor Inner { get; } = new();
-        public DeskNetsDbAccessor Accessor { get; private set; } = null!;
-        /// <summary>本体が組んだ SQL の記録。</summary>
-        public SqlLoggingDbAccessor Sql { get; private set; } = null!;
+        public DeskNetsConnector Connector { get; private set; } = null!;
+        /// <summary>コネクターをそのまま渡したアクセサ (添付ファイルのダウンロードの口に渡す)。</summary>
+        public TestDbAccessor Accessor { get; private set; } = null!;
+        /// <summary>本体が渡した問い合わせ・書き込みの部品の記録 (ModuleDataIO はこれを通して Connector を呼ぶ)。</summary>
+        public RecordingConnector Commands { get; private set; } = null!;
         public DesignData Design { get; private set; } = null!;
         public ModuleDataIO IO { get; private set; } = null!;
 
@@ -77,12 +79,13 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
             h.Handler = new RecordingUriHandler(h.SentUris, new AbortAsHttpRequestExceptionHandler(h._app.GetTestServer().CreateHandler()));
 
             h.Connection = h.CreateConnection(CreateSettings(connectionString ?? DefaultConnectionString()));
-            h.Accessor = new DeskNetsDbAccessor(h.Inner, new[] { h.Connection }, metadataFile);
-            h.Sql = new SqlLoggingDbAccessor(h.Accessor);
+            h.Connector = new DeskNetsConnector(h.Connection, metadataFile);
+            h.Accessor = new TestDbAccessor([]) { Connectors = [h.Connector] };
+            h.Commands = new RecordingConnector(h.Connector);
             h.Design = CreateDesign();
             editDesign?.Invoke(h.Design);
             AdjustDesign(h.Design);
-            h.IO = new ModuleDataIO(h.Design, new Auth(), h.Sql, null!);
+            h.IO = new ModuleDataIO(h.Design, new Auth(), new TestDbAccessor([]) { Connectors = [h.Commands] }, null!);
             return h;
         }
 
@@ -113,10 +116,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
             };
 
         /// <summary>同じモック・同じデザインで、別の接続文字列 (アクセスキーなど) の ModuleDataIO。</summary>
-        internal (DeskNetsDbAccessor Accessor, ModuleDataIO IO) CreateIO(string connectionString, DeskNetsMetadataFile? metadataFile = null)
+        internal (DeskNetsConnector Connector, ModuleDataIO IO) CreateIO(string connectionString, DeskNetsMetadataFile? metadataFile = null)
         {
-            var accessor = new DeskNetsDbAccessor(new RecordingDbAccessor(), new[] { CreateConnection(CreateSettings(connectionString)) }, metadataFile);
-            return (accessor, new ModuleDataIO(Design, new Auth(), accessor, null!));
+            var connector = new DeskNetsConnector(CreateConnection(CreateSettings(connectionString)), metadataFile);
+            return (connector, new ModuleDataIO(Design, new Auth(), new TestDbAccessor([]) { Connectors = [connector] }, null!));
         }
 
         static ModuleDesign Module(string name, string table)

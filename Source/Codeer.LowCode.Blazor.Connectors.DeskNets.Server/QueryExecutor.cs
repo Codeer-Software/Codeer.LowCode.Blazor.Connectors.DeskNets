@@ -1,3 +1,5 @@
+using Codeer.LowCode.Blazor.DataIO.Connectors;
+using Codeer.LowCode.Blazor.Repository.Match;
 using System.Globalization;
 
 namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
@@ -10,92 +12,95 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
     /// </summary>
     static class QueryExecutor
     {
+        const string Main = QueryScope.MainAlias;
+
         /// <summary>値ごとに読む $id の In の値の数の上限 (超えたら全部読んでメモリで評価する)。</summary>
-        internal const int MaxIdValues = SqlTranslator.JoinBatchSize;
+        internal const int MaxIdValues = QueryPlanBuilder.JoinBatchSize;
 
         // ---------------------------------------------------------------- 一覧・件数
 
-        internal static async Task<List<IDictionary<string, object>>> ReadAsync(DeskNetsConnection connection, ReadPlan read)
+        internal static async Task<ConnectorSelectResult> ReadAsync(DeskNetsConnection connection, ReadPlan read)
         {
+            var source = read.Source;
+            var definition = source.Definition;
             var maxRows = connection.Settings.MaxRows;
-            var joins = NeededJoins(read.Joins, read.MainAlias, read.Columns.Select(e => e.Alias).Concat(read.Order.Select(e => e.Alias)));
-            var filter = read.IsEmpty ? new ConstNode(false) : read.Where == null ? null : await ResolveAsync(connection, read.Where, read.Definition);
+            var joins = NeededJoins(source.Joins, read.Columns.Select(e => e.Alias).Concat(read.Order.Select(e => e.Alias)));
+            var filter = source.IsEmpty ? new ConstNode(false) : source.Where == null ? null : await ResolveAsync(connection, source.Where, definition);
             if (filter is ConstNode constant)
             {
-                if (!constant.Value) return read.IsCount ? CountResult(0) : new();
+                if (!constant.Value) return new ConnectorSelectResult { TotalCount = read.IncludeTotalCount ? 0 : null };
                 filter = null;
             }
-            //読む列: select・並び・結合元の主表の列 (条件の列は読むときに足す)
-            var columns = read.Columns.Where(e => e.Alias == read.MainAlias).Select(e => e.Column)
-                .Concat(read.Order.Where(e => e.Alias == read.MainAlias).Select(e => e.Column))
-                .Concat(joins.Where(e => e.SourceAlias == read.MainAlias).Select(e => e.SourceColumn)).ToList();
-            var (sortColumn, descending, serverSort) = CreateSorter(read.Definition, read.MainAlias, read.Order);
+            //読む列: 結果・並び・結合元の主表の列 (条件の列は読むときに足す)
+            var columns = read.Columns.Where(e => e.Alias == Main).Select(e => e.Column)
+                .Concat(read.Order.Where(e => e.Alias == Main).Select(e => e.Column))
+                .Concat(joins.Where(e => e.SourceAlias == Main).Select(e => e.SourceColumn)).ToList();
+            var (sortColumn, descending, serverSort) = CreateSorter(definition, read.Order);
 
             //$id = 値 (詳細) と $id の In は、正確な filter の読み出しにしない (get_data / 値ごとの list_data)
             var special = filter != null && (FindIdEqual(filter) != null || FindIdValues(filter) != null);
             MappedFilter? mapped = null;
             if (!special)
             {
-                var ids = await connection.GetFieldIdsAsync(read.Definition.Name);
-                mapped = DeskNetsFilter.Build(read.Definition, filter, ids);
+                var ids = await connection.GetFieldIdsAsync(definition.Name);
+                mapped = DeskNetsFilter.Build(definition, filter, ids);
             }
 
-            if (read.IsCount)
-            {
-                if (mapped is { IsExact: true }) return CountResult(await connection.CountAsync(read.Definition.Name, mapped.Items));
-                return CountResult((await ReadFilteredAsync(connection, read.Definition, filter, columns, maxRows)).Count);
-            }
-            if (read.Limit == 0) return new();
-
+            var result = new ConnectorSelectResult();
             List<Dictionary<string, object?>> mainRows;
             Dictionary<string, List<Dictionary<string, object?>?>> rowsByAlias;
-            if (mapped is { IsExact: true } && serverSort)
+            if (mapped is { IsExact: true } && (serverSort || read.Limit == 0))
             {
-                //ページ・並びとも AppSuite
-                var ids = await connection.GetFieldIdsAsync(read.Definition.Name);
-                mainRows = await ReadRangeAsync(connection, read.Definition, mapped.Items, Fields(connection, read.Definition, columns, filter),
-                    DeskNetsFilter.FieldId(read.Definition, sortColumn, ids), descending, read.Offset, read.Limit, maxRows);
+                //ページ・並び・件数とも AppSuite (全部読むときは読んだ行の数が件数)
+                if (read.IncludeTotalCount && read.Limit != null) result.TotalCount = ToCount(await connection.CountAsync(definition.Name, mapped.Items));
+                if (read.Limit == 0) return result;
+                var ids = await connection.GetFieldIdsAsync(definition.Name);
+                mainRows = await ReadRangeAsync(connection, definition, mapped.Items, Fields(connection, definition, columns, filter),
+                    DeskNetsFilter.FieldId(definition, sortColumn, ids), descending, read.Offset, read.Limit, maxRows);
+                if (read.IncludeTotalCount && read.Limit == null) result.TotalCount = mainRows.Count;
                 rowsByAlias = await JoinAsync(connection, read, joins, mainRows);
             }
             else
             {
                 //条件に合う行を全部読み (MaxRows まで)、メモリで絞り・並べ・ページを切る
-                mainRows = await ReadFilteredAsync(connection, read.Definition, filter, columns, maxRows);
+                mainRows = await ReadFilteredAsync(connection, definition, filter, columns, maxRows);
+                if (read.IncludeTotalCount) result.TotalCount = mainRows.Count;
+                if (read.Limit == 0) return result;
                 rowsByAlias = await JoinAsync(connection, read, joins, mainRows);
                 var order = Page(SortOrder(read, rowsByAlias, mainRows.Count), read.Offset, read.Limit);
                 mainRows = order.Select(i => mainRows[i]).ToList();
                 rowsByAlias = rowsByAlias.ToDictionary(e => e.Key, e => order.Select(i => e.Value[i]).ToList());
             }
 
-            var result = new List<IDictionary<string, object>>();
             for (var i = 0; i < mainRows.Count; i++)
             {
-                var row = new Dictionary<string, object>();
-                foreach (var column in read.Columns)
+                var row = new object?[read.Columns.Count];
+                for (var c = 0; c < row.Length; c++)
                 {
                     object? value = null;
-                    rowsByAlias[column.Alias][i]?.TryGetValue(column.Column, out value);
-                    row[column.Key] = value!;
+                    rowsByAlias[read.Columns[c].Alias][i]?.TryGetValue(read.Columns[c].Column, out value);
+                    row[c] = value;
                 }
-                result.Add(row);
+                result.Rows.Add(row);
             }
             return result;
         }
 
-        static List<IDictionary<string, object>> CountResult(long count) => new() { new Dictionary<string, object> { ["count"] = count } };
+        static int ToCount(long count) => count <= int.MaxValue ? (int)count
+            : throw new DeskNetsException("desknet's NEO returned a record count that is too large.", DeskNetsErrorKind.Unknown);
 
         /// <summary>
-        /// サーバーの並び: order by が 1 列 (または 1 列 + $id の昇順) で、並べられる種類の主表の列なら AppSuite に任せる。order by が無ければ $id の昇順。
+        /// サーバーの並び: 並びが 1 列 (または 1 列 + $id の昇順) で、並べられる種類の主表の列なら AppSuite に任せる。並びが無ければ $id の昇順。
         /// それ以外 (複数列・結合先の列・並べられない種類) は serverSort = false (読む順は $id の昇順・メモリで並べる)。
         /// </summary>
-        internal static (string Column, bool Descending, bool ServerSort) CreateSorter(DeskNetsTableDefinition definition, string mainAlias, List<OrderItem> order)
+        internal static (string Column, bool Descending, bool ServerSort) CreateSorter(DeskNetsTableDefinition definition, List<OrderItem> order)
         {
             const string id = DeskNetsTableDefinition.IdColumn;
             if (order.Count == 0) return (id, false, true);
             var first = order[0];
             var rest = order.Skip(1).ToList();
-            var restIsId = rest.Count == 0 || (rest.Count == 1 && rest[0].Alias == mainAlias && rest[0].Column == id && !rest[0].Descending);
-            if (first.Alias == mainAlias && restIsId && definition.FindColumn(first.Column) is { IsServerSortable: true }) return (first.Column, first.Descending, true);
+            var restIsId = rest.Count == 0 || (rest.Count == 1 && rest[0].Alias == Main && rest[0].Column == id && !rest[0].Descending);
+            if (first.Alias == Main && restIsId && definition.FindColumn(first.Column) is { IsServerSortable: true }) return (first.Column, first.Descending, true);
             return (id, false, false);
         }
 
@@ -103,7 +108,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         static async Task<Dictionary<string, List<Dictionary<string, object?>?>>> JoinAsync(DeskNetsConnection connection, ReadPlan read, List<JoinPlan> joins,
             List<Dictionary<string, object?>> mainRows)
         {
-            var rowsByAlias = new Dictionary<string, List<Dictionary<string, object?>?>> { [read.MainAlias] = mainRows.Cast<Dictionary<string, object?>?>().ToList() };
+            var rowsByAlias = new Dictionary<string, List<Dictionary<string, object?>?>> { [Main] = mainRows.Cast<Dictionary<string, object?>?>().ToList() };
             foreach (var join in joins)
             {
                 var columns = read.Columns.Where(e => e.Alias == join.Alias).Select(e => e.Column)
@@ -114,13 +119,13 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             return rowsByAlias;
         }
 
-        //使う別名とその結合元をたどった結合だけ (from の順のまま)。条件だけに使う結合は読まない (条件は値を集めて読み替え済み)
-        static List<JoinPlan> NeededJoins(List<JoinPlan> joins, string mainAlias, IEnumerable<string> aliases)
+        //使う別名とその結合元をたどった結合だけ (渡された順のまま)。条件だけに使う結合は読まない (条件は値を集めて読み替え済み)
+        static List<JoinPlan> NeededJoins(List<JoinPlan> joins, IEnumerable<string> aliases)
         {
             var needed = new HashSet<string>(StringComparer.Ordinal);
             foreach (var alias in aliases)
             {
-                for (var a = alias; a != mainAlias && needed.Add(a);) a = joins.First(e => e.Alias == a).SourceAlias;
+                for (var a = alias; a != Main && needed.Add(a);) a = joins.First(e => e.Alias == a).SourceAlias;
             }
             return joins.Where(e => needed.Contains(e.Alias)).ToList();
         }
@@ -128,11 +133,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         static List<int> Page(List<int> order, int offset, int? limit)
             => order.Skip(offset).Take(limit ?? int.MaxValue).ToList();
 
-        //メモリでの並び。並びの項目のあとに $id の昇順。空の値は PostgreSQL と同じく昇順で後・降順で先
+        //メモリでの並び。並びの項目のあとに $id の昇順。空の値は昇順で後・降順で先
         static List<int> SortOrder(ReadPlan read, Dictionary<string, List<Dictionary<string, object?>?>> rowsByAlias, int count)
         {
             var keys = read.Order.Select(e => (e.Alias, e.Column, e.Descending)).ToList();
-            if (!keys.Any(e => e.Alias == read.MainAlias && e.Column == DeskNetsTableDefinition.IdColumn)) keys.Add((read.MainAlias, DeskNetsTableDefinition.IdColumn, false));
+            if (!keys.Any(e => e.Alias == Main && e.Column == DeskNetsTableDefinition.IdColumn)) keys.Add((Main, DeskNetsTableDefinition.IdColumn, false));
             object? Value(int row, string alias, string column)
             {
                 object? value = null;
@@ -163,7 +168,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         internal static async Task<FilterNode> ResolveAsync(DeskNetsConnection connection, FilterNode node, DeskNetsTableDefinition table)
         {
             var cache = new Dictionary<KeySource, List<object>>(ReferenceEqualityComparer.Instance);
-            return SqlTranslator.Fold(await ResolveCoreAsync(connection, SqlTranslator.Fold(node), table, cache));
+            return QueryPlanBuilder.Fold(await ResolveCoreAsync(connection, QueryPlanBuilder.Fold(node), table, cache));
         }
 
         static async Task<FilterNode> ResolveCoreAsync(DeskNetsConnection connection, FilterNode node, DeskNetsTableDefinition table, Dictionary<KeySource, List<object>> cache)
@@ -232,7 +237,6 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             NotNode not => ColumnsOf(not.Child),
             AndNode and => and.Children.SelectMany(ColumnsOf),
             OrNode or => or.Children.SelectMany(ColumnsOf),
-            TriNode tri => ColumnsOf(tri.True).Concat(ColumnsOf(tri.False)),
             _ => Array.Empty<string>(),
         };
 
@@ -420,7 +424,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (seen.Add(DeskNetsValues.KeyText(DeskNetsValues.ToComparable(converted)!))) keys.Add(converted);
             }
 
-            var batch = destination.Name == DeskNetsTableDefinition.IdColumn ? SqlTranslator.JoinBatchSize : Math.Max(1, keys.Count);
+            var batch = destination.Name == DeskNetsTableDefinition.IdColumn ? QueryPlanBuilder.JoinBatchSize : Math.Max(1, keys.Count);
             var read = 0;
             var found = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
             for (var start = 0; start < keys.Count; start += batch)
@@ -439,7 +443,9 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             {
                 if (row == null || !row.TryGetValue(join.SourceColumn, out var value) || value == null) return null;
                 if (!DeskNetsValues.TryConvert(destination.Kind, value, out var converted)) return null;
-                return found.TryGetValue(DeskNetsValues.KeyText(DeskNetsValues.ToComparable(converted)!), out var joined) ? joined : null;
+                //両辺を文字にして比べる結合は、結合元の値の文字そのままで突き合わせる (数の 1 と文字の "01" は結ばない)
+                var key = DeskNetsValues.KeyText(DeskNetsValues.ToComparable(join.CompareAsText ? value : converted)!);
+                return found.TryGetValue(key, out var joined) ? joined : null;
             }).ToList();
         }
 
@@ -453,36 +459,37 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
         /// <summary>
         /// 集計を実行する。AppSuite の API に集計は無いので、条件に合う行を全部読み (MaxRows まで)、結合先を読んで突き合わせ、メモリで集計する。
-        /// 意味は SQL と同じ (件数は行数・それ以外は空の値を除いて集計し、値が 1 つも無ければ null・軸の空の値は 1 つのグループ)。
+        /// 行の数はそのまま数え、それ以外は空の値を除いて集計する (値が 1 つも無ければ null)。軸の空の値は 1 つの組。
         /// </summary>
-        internal static async Task<List<IDictionary<string, object>>> AggregateAsync(DeskNetsConnection connection, AggregatePlan plan)
+        internal static async Task<ConnectorAggregateResult> AggregateAsync(DeskNetsConnection connection, AggregatePlan plan)
         {
+            var query = plan.Query;
+            var source = plan.Source;
             var maxRows = connection.Settings.MaxRows;
-            var filter = plan.IsEmpty ? new ConstNode(false) : plan.Where == null ? null : await ResolveAsync(connection, plan.Where, plan.Definition);
+            var filter = source.IsEmpty ? new ConstNode(false) : source.Where == null ? null : await ResolveAsync(connection, source.Where, source.Definition);
             var isEmpty = filter is ConstNode { Value: false };
             if (filter is ConstNode) filter = null;
 
-            //行を選ぶ定義 (WithinGroupsOf): 先にその集計を実行して、選ばれた軸の値の組を集める。1 行も無ければどの行も選ばれない
+            //行を選ぶ集計 (WithinGroupsOf): 先にその集計を実行して、選ばれた軸の値の組を集める。1 行も無ければどの行も選ばれない
             HashSet<string>? withinKeys = null;
-            var withinColumns = plan.Within?.On.Select(e => e.Outer).ToList() ?? new();
             if (plan.Within != null && !isEmpty)
             {
-                var selected = await AggregateAsync(connection, plan.Within.Plan);
-                if (selected.Count == 0) isEmpty = true;
-                withinKeys = selected.Select(row => TupleKey(plan.Within.On.Select(e => row.TryGetValue(e.InnerAlias, out var value) ? value : null))).ToHashSet(StringComparer.Ordinal);
+                var selected = await AggregateAsync(connection, plan.Within);
+                if (selected.Rows.Count == 0) isEmpty = true;
+                withinKeys = selected.Rows.Select(row => TupleKey(row.GroupValues)).ToHashSet(StringComparer.Ordinal);
             }
 
-            var used = plan.Groups.Concat(plan.Measures.Where(e => e.Column != null).Select(e => e.Column!)).Concat(withinColumns).ToList();
-            var joins = NeededJoins(plan.Joins, plan.MainAlias, used.Where(e => e.Alias != plan.MainAlias).Select(e => e.Alias));
+            var used = plan.Groups.Concat(plan.Displays.Where(e => e != null).Select(e => e!)).Concat(plan.Measures.Where(e => e != null).Select(e => e!)).Concat(plan.WithinColumns).ToList();
+            var joins = NeededJoins(source.Joins, used.Select(e => e.Alias));
             IEnumerable<string> ColumnsOfAlias(string alias)
                 => used.Where(e => e.Alias == alias).Select(e => e.Column).Concat(joins.Where(e => e.SourceAlias == alias).Select(e => e.SourceColumn));
             var members = new List<Member>();
             if (!isEmpty)
             {
-                foreach (var row in await ReadFilteredAsync(connection, plan.Definition, filter, ColumnsOfAlias(plan.MainAlias), maxRows))
+                foreach (var row in await ReadFilteredAsync(connection, source.Definition, filter, ColumnsOfAlias(Main), maxRows))
                 {
                     var member = new Member();
-                    member.Rows[plan.MainAlias] = row;
+                    member.Rows[Main] = row;
                     members.Add(member);
                 }
                 //結合先 (結合元の値で読み、突き合わせる)
@@ -491,12 +498,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                     var joined = await ReadJoinAsync(connection, join, members.Select(e => e.Rows.GetValueOrDefault(join.SourceAlias)).ToList(), ColumnsOfAlias(join.Alias));
                     for (var i = 0; i < members.Count; i++) members[i].Rows[join.Alias] = joined[i];
                 }
-                //行を選ぶ定義に合う行だけ残す
-                if (withinKeys != null && plan.Within!.On.Count != 0)
-                    members = members.Where(e => withinKeys.Contains(TupleKey(withinColumns.Select(c => ValueOf(e, c))))).ToList();
+                //選ばれた組に合う行だけ残す (選ぶ側に軸が無ければ、1 行返っていれば全部の行)
+                if (withinKeys != null && plan.WithinColumns.Count != 0)
+                    members = members.Where(e => withinKeys.Contains(TupleKey(plan.WithinColumns.Select(c => ValueOf(e, c))))).ToList();
             }
 
-            //軸でまとめる (軸なしは 1 グループ。行が無くても 1 行返す)
+            //軸でまとめる (軸なしは 1 つの組。行が無くても 1 行返す)
             var groups = new List<List<Member>>();
             if (plan.Groups.Count == 0)
             {
@@ -518,44 +525,66 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 }
             }
 
-            var results = new List<Dictionary<string, object?>>();
+            var rows = new List<ConnectorAggregateRow>();
             foreach (var group in groups)
             {
-                var measures = plan.Measures.ToDictionary(e => e, e => Compute(e, group));
-                if (!plan.Having.All(e => IsMatch(measures[e.Measure], e.Operator, e.Value))) continue;
-                var row = new Dictionary<string, object?>(StringComparer.Ordinal);
+                var measures = query.Measures.Select((e, i) => Compute(e.Function, plan.Measures[i], group)).ToArray();
+                if (!query.Having.All(e => IsMatch(measures[e.MeasureIndex], e.Comparison, e.Value))) continue;
                 var first = group.FirstOrDefault();
-                foreach (var item in plan.Items)
+                rows.Add(new ConnectorAggregateRow
                 {
-                    row[item.Alias] = item.Expression switch
-                    {
-                        AggregateColumn column => first == null ? null : ValueOf(first, column),
-                        AggregateNullFlag flag => (first == null ? null : ValueOf(first, flag.Column)) == null ? 1L : 0L,
-                        AggregateRank rank => Rank(rank, first == null ? null : ValueOf(first, rank.Column)),
-                        AggregateFunctionCall call => measures[call],
-                        _ => 1L,
-                    };
-                }
-                results.Add(row);
+                    GroupValues = plan.Groups.Select(e => first == null ? null : ValueOf(first, e)).ToArray(),
+                    //表示名は軸の値ごとに 1 つ (組の中の行はどれも同じ値) なので、空でない最初の値
+                    GroupDisplayValues = plan.Displays.Select(e => e == null ? null : group.Select(m => ValueOf(m, e)).FirstOrDefault(v => v != null)).ToArray(),
+                    MeasureValues = measures,
+                });
             }
 
-            if (plan.IsGroupCount) return CountResult(results.Count);
-
-            //並び (PostgreSQL と同じく空の値は昇順で後・降順で先)。同じ順位は元の順のまま
-            var ordered = results.Select((row, i) => (row, i)).ToList();
+            //並び (空の値は昇順で後・降順で先)。同じ順位は元の順のまま
+            var keys = query.OrderBy.Select(SortKey).ToList();
+            var ordered = rows.Select((row, i) => (row, i)).ToList();
             ordered.Sort((a, b) =>
             {
-                foreach (var (alias, descending) in plan.OrderBy)
+                foreach (var (key, descending) in keys)
                 {
-                    var x = a.row.GetValueOrDefault(alias);
-                    var y = b.row.GetValueOrDefault(alias);
+                    var x = key(a.row);
+                    var y = key(b.row);
                     var compare = x == null ? (y == null ? 0 : 1) : y == null ? -1 : DeskNetsValues.Compare(x, y);
                     if (compare != 0) return descending ? -compare : compare;
                 }
                 return a.i.CompareTo(b.i);
             });
-            return ordered.Skip(plan.Offset).Take(plan.Limit ?? int.MaxValue)
-                .Select(e => (IDictionary<string, object>)e.row.ToDictionary(x => x.Key, x => x.Value!)).ToList();
+            return new ConnectorAggregateResult
+            {
+                Rows = ordered.Take(query.Limit ?? int.MaxValue).Select(e => e.row).ToList(),
+                TotalCount = members.Count,
+                GroupCount = rows.Count,
+            };
+        }
+
+        //並びの 1 段 → 行から比べる値を取る関数と降順か
+        static (Func<ConnectorAggregateRow, object?> Key, bool Descending) SortKey(ConnectorAggregateOrder order)
+        {
+            switch (order)
+            {
+                case ConnectorGroupEmptyLastOrder empty:
+                    return (row => row.GroupValues[empty.GroupIndex] == null ? 1m : 0m, false);
+                case ConnectorGroupListOrder list:
+                    {
+                        //候補の順 (候補に無い値・空の値は候補の数の位置)
+                        var ranks = new Dictionary<string, decimal>(StringComparer.Ordinal);
+                        for (var i = 0; i < list.Values.Count; i++) ranks.TryAdd(TupleKey(new[] { list.Values[i] }), i);
+                        return (row => row.GroupValues[list.GroupIndex] is { } value && ranks.TryGetValue(TupleKey(new[] { value }), out var rank) ? rank : (decimal)list.Values.Count, list.IsDescending);
+                    }
+                case ConnectorGroupValueOrder value:
+                    return (row => row.GroupValues[value.GroupIndex], value.IsDescending);
+                case ConnectorGroupDisplayOrder display:
+                    return (row => row.GroupDisplayValues[display.GroupIndex], display.IsDescending);
+                case ConnectorMeasureOrder measure:
+                    return (row => row.MeasureValues[measure.MeasureIndex], measure.IsDescending);
+                default:
+                    throw QueryPlanBuilder.NotSupported($"The sort '{order.GetType().Name}' of an aggregation");
+            }
         }
 
         //値の組の突き合わせの文字 (空の値は空の値と一致する)
@@ -570,8 +599,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         }
 
         /// <summary>
-        /// PostgreSQL の date_trunc と同じ丸め (結果は日時。日付の列は 0:00 の日時として丸める)。週は月曜始まり。
-        /// 時差と年度の月のずれは PostgreSQL の interval と同じく足し引きする (月の加減で日が無ければその月の末日)。
+        /// 日付の区切りの始まり (結果は日時。日付の列は 0:00 の日時として丸める)。週は月曜始まり。
+        /// 時差は丸める前に足し、年度の月のずれは引いてから丸めて足し戻す (月の加減で日が無ければその月の末日)。
         /// </summary>
         internal static DateTime? Truncate(object? value, DateBucketSpec bucket)
         {
@@ -586,63 +615,62 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             c = c.AddMinutes(bucket.ShiftMinutes);
             switch (bucket.Unit)
             {
-                case "hour": return new DateTime(c.Year, c.Month, c.Day, c.Hour, 0, 0);
-                case "day": return c.Date;
-                case "week": return c.Date.AddDays(-(((int)c.DayOfWeek + 6) % 7));
-                case "month": return new DateTime(c.Year, c.Month, 1);
+                case DateBucket.Hour: return new DateTime(c.Year, c.Month, c.Day, c.Hour, 0, 0);
+                case DateBucket.Day: return c.Date;
+                case DateBucket.Week: return c.Date.AddDays(-(((int)c.DayOfWeek + 6) % 7));
+                case DateBucket.Month: return new DateTime(c.Year, c.Month, 1);
+                case DateBucket.Quarter:
+                case DateBucket.Year:
+                    {
+                        var s = c.AddMonths(-bucket.FiscalMonths);
+                        var start = bucket.Unit == DateBucket.Quarter ? new DateTime(s.Year, (s.Month - 1) / 3 * 3 + 1, 1) : new DateTime(s.Year, 1, 1);
+                        return start.AddMonths(bucket.FiscalMonths);
+                    }
+                default:
+                    throw QueryPlanBuilder.NotSupported($"The date bucket '{bucket.Unit}'");
             }
-            var s = c.AddMonths(-bucket.FiscalMonths);
-            var start = bucket.Unit == "quarter" ? new DateTime(s.Year, (s.Month - 1) / 3 * 3 + 1, 1) : new DateTime(s.Year, 1, 1);
-            return start.AddMonths(bucket.FiscalMonths);
         }
 
-        static long Rank(AggregateRank rank, object? value)
+        //行の数はそのまま数え、それ以外は空の値を除いて集計し、値が 1 つも無ければ null
+        static object? Compute(AggregateFunction function, AggregateColumn? column, List<Member> members)
         {
-            if (value == null) return rank.Else;
-            var text = DeskNetsValues.KeyText(value);
-            foreach (var (code, order) in rank.Codes)
+            if (column == null)
             {
-                if (code == text) return order;
+                if (function != AggregateFunction.Count) throw QueryPlanBuilder.NotSupported($"The aggregate function '{function}' without a column");
+                return (decimal)members.Count;
             }
-            return rank.Else;
-        }
-
-        //SQL と同じ意味: 件数は行数、それ以外は空の値を除いて集計し、値が 1 つも無ければ null
-        static object? Compute(AggregateFunctionCall call, List<Member> members)
-        {
-            if (call.Column == null) return (long)members.Count;
-            var values = members.Select(e => ValueOf(e, call.Column)).Where(e => e != null).Select(e => e!).ToList();
-            switch (call.Function)
+            var values = members.Select(e => ValueOf(e, column)).Where(e => e != null).Select(e => e!).ToList();
+            switch (function)
             {
-                case "count":
-                    return (long)values.Count;
-                case "countdistinct":
-                    return (long)values.Select(e => DeskNetsValues.KeyText(DeskNetsValues.ToComparable(e)!)).Distinct(StringComparer.Ordinal).Count();
-                case "sum":
+                case AggregateFunction.Count:
+                    return (decimal)values.Count;
+                case AggregateFunction.CountDistinct:
+                    return (decimal)values.Select(e => DeskNetsValues.KeyText(DeskNetsValues.ToComparable(e)!)).Distinct(StringComparer.Ordinal).Count();
+                case AggregateFunction.Sum:
                     return values.Count == 0 ? null : values.Sum(DeskNetsValues.ToDecimal);
-                case "avg":
+                case AggregateFunction.Avg:
                     return values.Count == 0 ? null : values.Sum(DeskNetsValues.ToDecimal) / values.Count;
-                case "min":
+                case AggregateFunction.Min:
                     return values.Count == 0 ? null : values.Aggregate((a, b) => DeskNetsValues.Compare(a, b) <= 0 ? a : b);
-                case "max":
+                case AggregateFunction.Max:
                     return values.Count == 0 ? null : values.Aggregate((a, b) => DeskNetsValues.Compare(a, b) >= 0 ? a : b);
                 default:
-                    throw new InvalidOperationException();
+                    throw QueryPlanBuilder.NotSupported($"The aggregate function '{function}'");
             }
         }
 
-        static bool IsMatch(object? value, string op, decimal right)
+        static bool IsMatch(object? value, ConnectorComparison comparison, decimal right)
         {
             if (value == null) return false;
             var left = DeskNetsValues.ToDecimal(value);
-            return op switch
+            return comparison switch
             {
-                "=" => left == right,
-                "<>" => left != right,
-                "<" => left < right,
-                "<=" => left <= right,
-                ">" => left > right,
-                ">=" => left >= right,
+                ConnectorComparison.Equal => left == right,
+                ConnectorComparison.NotEqual => left != right,
+                ConnectorComparison.LessThan => left < right,
+                ConnectorComparison.LessThanOrEqual => left <= right,
+                ConnectorComparison.GreaterThan => left > right,
+                ConnectorComparison.GreaterThanOrEqual => left >= right,
                 _ => throw new InvalidOperationException(),
             };
         }

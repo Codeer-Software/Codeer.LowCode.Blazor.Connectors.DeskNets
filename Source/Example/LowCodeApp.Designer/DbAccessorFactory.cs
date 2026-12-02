@@ -10,6 +10,6 @@ namespace LowCodeApp.Designer
     {
         //desknet's NEO のデータソースはコネクターが、それ以外は DbAccessor が受け持つ
         public IDbAccessor Create(DataSource[] dataSources)
-            => DeskNetsDesignerInitializer.CreateDbAccessor(new DbAccessor(dataSources), dataSources);
+            => new DbAccessor(dataSources) { Connectors = DeskNetsDesignerInitializer.CreateConnectors(dataSources) };
     }
 }

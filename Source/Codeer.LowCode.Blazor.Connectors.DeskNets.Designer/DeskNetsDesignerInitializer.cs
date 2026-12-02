@@ -1,5 +1,5 @@
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
-using Codeer.LowCode.Blazor.DataIO.Db;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.Designer.Extensibility;
 using Codeer.LowCode.Blazor.Designer.Views.Windows;
 using Codeer.LowCode.Blazor.SystemSettings;
@@ -18,7 +18,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Designer
         /// <summary>
         /// desknet's NEO (AppSuite) のモジュールを設計するための AI 用の仕様ドキュメントを登録する (ai-refresh が _specs/DeskNets.md に書き出す)。
         /// デザイナのアプリの OnStartup で、base.OnStartup(e) より前に呼ぶ。
-        /// これを呼ぶと、<see cref="CreateDbAccessor"/> の IDbAccessor はアプリの定義を、プロジェクトに保存したメタ情報のファイル (サーバー専用ファイル) から読む
+        /// これを呼ぶと、<see cref="CreateConnectors"/> のコネクターはアプリの定義を、プロジェクトに保存したメタ情報のファイル (サーバー専用ファイル) から読む
         /// (desknet's NEO に定義を取りに行くのは Tools のメニューで更新したときだけ。headless の CLI でも同じ)。
         /// </summary>
         public static void Initialize(DesignerEnvironment designerEnvironment)
@@ -46,14 +46,14 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Designer
         }
 
         /// <summary>
-        /// デザイナ用の IDbAccessor (IDbAccessorFactory の実装で使う)。desknet's NEO 以外のデータソースは inner が受け持つ。
+        /// デザイナ用のコネクター (desknet's NEO のデータソースごとに 1 つ)。IDbAccessorFactory の実装で DbAccessor の Connectors に渡す。
         /// アプリの定義はプロジェクトのメタ情報のファイル (サーバー専用ファイル) から読む。プロジェクトを開いていなければ desknet's NEO のアプリの定義 (get_app) を読む。
         /// </summary>
-        public static IDbAccessor CreateDbAccessor(IDbAccessor inner, IEnumerable<DataSource> dataSources)
+        public static IDataSourceConnector[] CreateConnectors(IEnumerable<DataSource> dataSources)
         {
             var directory = GetProjectDirectory();
-            return new DeskNetsDbAccessor(inner, DeskNetsConnection.FromDataSources(dataSources),
-                string.IsNullOrEmpty(directory) ? null : DeskNetsMetadataFile.FromProject(directory));
+            var metadataFile = string.IsNullOrEmpty(directory) ? null : DeskNetsMetadataFile.FromProject(directory);
+            return DeskNetsConnection.FromDataSources(dataSources).Select(e => (IDataSourceConnector)new DeskNetsConnector(e, metadataFile)).ToArray();
         }
 
         static string? GetProjectDirectory()

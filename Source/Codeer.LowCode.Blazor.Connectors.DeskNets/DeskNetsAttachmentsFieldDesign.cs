@@ -21,7 +21,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets
 
         /// <summary>
         /// ダウンロードの URL (アプリのルートからの相対)。クエリ module・id (レコードの Id)・field・attachmentId (添付ファイルのシステム ID) を付けて GET する。
-        /// ホストはこのパスに、.Server の DeskNetsDbAccessor.GetAttachmentAsync を呼ぶ口を置く。
+        /// ホストはこのパスに、.Server の DeskNetsAttachments.GetAttachmentAsync を呼ぶ口を置く。
         /// </summary>
         public const string DownloadUrl = "api/desknets/attachments/download";
 

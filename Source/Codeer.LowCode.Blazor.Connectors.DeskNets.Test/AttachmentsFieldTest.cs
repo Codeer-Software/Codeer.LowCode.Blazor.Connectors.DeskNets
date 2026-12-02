@@ -17,7 +17,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
 
         [Test]
         public void サーバーが名前で見る型の名前と一致する()
-            => Assert.That(typeof(DeskNetsAttachmentsFieldDesign).FullName, Is.EqualTo(DeskNetsDbAccessor.AttachmentsFieldDesignTypeFullName));
+            => Assert.That(typeof(DeskNetsAttachmentsFieldDesign).FullName, Is.EqualTo(DeskNetsAttachments.AttachmentsFieldDesignTypeFullName));
 
         [Test]
         public void デザインとデータはJSONで型ごと往復する()

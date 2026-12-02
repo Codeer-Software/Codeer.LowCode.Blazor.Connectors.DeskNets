@@ -1,3 +1,4 @@
+using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness;
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DesignLogic;
@@ -165,7 +166,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         // ---------------------------------------------------------------- ダウンロード
 
         Task<Server.DeskNetsAttachmentFile?> DownloadAsync(string? module, string? id, string? field, string? attachmentId)
-            => _h.Accessor.GetAttachmentAsync(_h.IO, _h.Design, module, id, field, attachmentId);
+            => DeskNetsAttachments.GetAttachmentAsync(_h.Accessor, _h.IO, _h.Design, module, id, field, attachmentId);
 
         [Test]
         public async Task ダウンロードはそのレコードのその部品の添付だけ()

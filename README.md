@@ -25,20 +25,23 @@ desknet's NEO をデータソースの 1 つとして登録すると、DB のテ
 ```json
 {
   "Name": "DeskNets",
-  "DataSourceType": "PostgreSQL",
+  "DataSourceType": "Connector",
   "ConnectionString": "Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<アクセスキー>;Apps=Customers:@customers,Orders:15:Alias"
 }
 ```
 
-アプリとデザイナの `IDbAccessor` を包みます。
+アプリとデザイナの `DbAccessor` の `Connectors` に、コネクターを渡します。
 
 ```csharp
 //アプリ (サーバー。アプリの定義は、デザインと一緒に配られたメタ情報のファイルから読む)
-var deskNets = new DeskNetsDbAccessor(new DbAccessor(dataSources), DeskNetsConnection.FromDataSources(dataSources),
-    DeskNetsMetadataFile.FromDeployedDesign(designFileDirectory));
+var metadataFile = DeskNetsMetadataFile.FromDeployedDesign(designFileDirectory);
+var dbAccess = new DbAccessor(dataSources)
+{
+    Connectors = DeskNetsConnection.FromDataSources(dataSources).Select(e => new DeskNetsConnector(e, metadataFile)).ToArray(),
+};
 
 //デザイナ (アプリの定義は、Tools > desknet's NEO のメタ情報を更新 でプロジェクトに保存したファイルから読む)
-var deskNets = DeskNetsDesignerInitializer.CreateDbAccessor(new DbAccessor(dataSources), dataSources);
+var deskNets = new DbAccessor(dataSources) { Connectors = DeskNetsDesignerInitializer.CreateConnectors(dataSources) };
 ```
 
 デザイナのアプリの `OnStartup` では、`base.OnStartup` の前に `DeskNetsDesignerInitializer.Initialize(DesignerEnvironment)`、後に `DeskNetsDesignerInitializer.Setup(DesignerEnvironment)` を呼びます。
@@ -55,6 +58,7 @@ desknet's NEO の環境が無くても、手元で動くモック (`dotnet run -
 - AppSuite の絞り込み条件で表せない検索・並び (または・複数の列の並びなど) と集計は、条件に合うデータを読んでコネクターが処理します (読む件数に上限があります)
 - 値が複数の部品 (チェックボックス・ユーザー選択など) は、検索に「空欄」しか使えません
 - SQL・ストアドプロシージャ (ExecuteSqlField・QueryField) は使えません
+- 楽観ロックのあるモジュールでも、削除は版を確かめません
 
 ほかの制限は [Docs/DeskNets.md](Docs/DeskNets.md) の「制限」にあります。
 
