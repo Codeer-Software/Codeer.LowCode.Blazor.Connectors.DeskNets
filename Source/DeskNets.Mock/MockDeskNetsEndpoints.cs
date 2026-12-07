@@ -137,9 +137,13 @@ namespace DeskNets.Mock
         {
             var http = context.Request;
             var parameters = new List<KeyValuePair<string, string>>();
-            foreach (var (key, values) in http.Query)
+            //実物は POST では URL のクエリを読まない (GET だけクエリを読む)
+            if (!HttpMethods.IsPost(http.Method))
             {
-                foreach (var v in values) parameters.Add(new(key, v ?? string.Empty));
+                foreach (var (key, values) in http.Query)
+                {
+                    foreach (var v in values) parameters.Add(new(key, v ?? string.Empty));
+                }
             }
             var files = new List<MockRequestFile>();
             if (http.HasFormContentType)

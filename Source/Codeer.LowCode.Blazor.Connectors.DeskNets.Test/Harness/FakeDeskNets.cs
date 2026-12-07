@@ -5,8 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
 {
-    /// <summary>フォームで送ったファイル 1 つ。</summary>
-    public record RecordedFile(string Name, string FileName, string ContentType, byte[] Content);
+    /// <summary>フォームで送ったファイル 1 つ。HeaderNames は部分のヘッダーの名前 (送る順)。</summary>
+    public record RecordedFile(string Name, string FileName, string ContentType, byte[] Content, IReadOnlyList<string> HeaderNames);
 
     /// <summary>記録した 1 つの要求。</summary>
     public class RecordedRequest
@@ -174,7 +174,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
                     var fileName = Quoted(disposition, "filename");
                     var bytes = await part.ReadAsByteArrayAsync(cancellationToken);
                     if (fileName == null) recorded.Form.Add(new(name, Encoding.UTF8.GetString(bytes)));
-                    else recorded.Files.Add(new RecordedFile(name, fileName, part.Headers.ContentType?.ToString() ?? string.Empty, bytes));
+                    else recorded.Files.Add(new RecordedFile(name, fileName, part.Headers.ContentType?.ToString() ?? string.Empty, bytes, part.Headers.Select(e => e.Key).ToList()));
                 }
             }
             else if (request.Content != null)
@@ -228,10 +228,14 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
 
         HttpResponseMessage Default(RecordedRequest request)
         {
-            //添付のダウンロード (GET。AccessKeyIn=Parameter のときはアクセスキーをフォームに入れた POST)
-            if (request.Method == HttpMethod.Get || Downloads.ContainsKey(new Uri(request.Url).PathAndQuery))
+            //添付のダウンロード (GET。AccessKeyIn=Parameter のときはクエリの項目とアクセスキーをフォームに入れた POST。実物と同じく POST では URL のクエリを読まない)
+            var uri = new Uri(request.Url);
+            var postKey = request.Method == HttpMethod.Post && uri.Query.Length == 0
+                ? uri.AbsolutePath + "?" + string.Join("&", request.Form.Where(e => e.Key != "access_key").Select(e => Uri.EscapeDataString(e.Key) + "=" + Uri.EscapeDataString(e.Value)))
+                : null;
+            if (request.Method == HttpMethod.Get || (postKey != null && Downloads.ContainsKey(postKey)))
             {
-                var key = new Uri(request.Url).PathAndQuery;
+                var key = postKey ?? uri.PathAndQuery;
                 return Downloads.TryGetValue(key, out var content)
                     ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) }
                     : Status(HttpStatusCode.NotFound);

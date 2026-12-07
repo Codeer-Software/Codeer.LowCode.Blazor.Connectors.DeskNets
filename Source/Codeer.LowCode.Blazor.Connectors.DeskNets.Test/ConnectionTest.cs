@@ -261,6 +261,26 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
+        public void アクセス権が無い応答はAuthenticationでV9_6の案内を足さない()
+        {
+            //実物 (V9.7) の W10008
+            _fake.Override(e => e.Is("get_app"), _ => FakeDeskNets.Ng("-10008", "W:アクセス権がありません。[W10008]"));
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => Create().GetTableDefinitionAsync("Customer"))!;
+            Assert.That((e.Kind, e.ErrorNo, e.IsStatusNg), Is.EqualTo((DeskNetsErrorKind.Authentication, "-10008", true)));
+            Assert.That(e.Message, Does.Not.Contain("V9.6"));
+        }
+
+        [Test]
+        public void get_appの認証の失敗にはV9_6の案内を足さない()
+        {
+            //実物はアクセスキーの誤りを本文なしの HTTP 403 で返す
+            _fake.Override(e => e.Is("get_app"), _ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden));
+            var e = Assert.ThrowsAsync<DeskNetsException>(() => Create().GetTableDefinitionAsync("Customer"))!;
+            Assert.That(e.Kind, Is.EqualTo(DeskNetsErrorKind.Authentication));
+            Assert.That(e.Message, Does.Not.Contain("V9.6"));
+        }
+
+        [Test]
         public void Appsに無い表はNotFound()
         {
             var e = Assert.ThrowsAsync<DeskNetsException>(() => Create().GetTableDefinitionAsync("Nothing"))!;

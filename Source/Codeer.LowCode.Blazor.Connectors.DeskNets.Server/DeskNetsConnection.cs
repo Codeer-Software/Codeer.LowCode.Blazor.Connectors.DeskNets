@@ -189,14 +189,14 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             return (definition, DeskNetsTableDefinition.ParseFieldIds(app.FieldKey, json.RootElement), warnings);
         }
 
-        //get_app (V9.6 以降)。失敗の理由はそのまま残し、版の必要条件を足す
+        //get_app (V9.6 以降)。失敗の理由はそのまま残し、版の必要条件を足す (認証の失敗は版と関係ないので足さない)
         async Task<JsonDocument> GetAppAsync(DeskNetsAppSettings app)
         {
             try
             {
                 return await PostAsync(AppModule, Form("get_app", app.App), null, true);
             }
-            catch (DeskNetsException e)
+            catch (DeskNetsException e) when (e.Kind != DeskNetsErrorKind.Authentication)
             {
                 throw e.WithMessage($"Reading the definition of the app of table '{app.Name}' failed: {e.Message} (Reading the definition of an app requires desknet's NEO V9.6 or later.)");
             }
@@ -210,7 +210,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         internal static string FieldsJson(DeskNetsFieldKey fieldKey, IEnumerable<string> keys)
         {
             var name = fieldKey == DeskNetsFieldKey.Alias ? "field_alias" : "field_name";
-            return new JsonArray(keys.Select(e => (JsonNode?)new JsonObject { [name] = e }).ToArray()).ToJsonString(DeskNetsValues.JsonOptions);
+            //$revision は {"field_name":"revision"} (fields を書くと、これが無ければ list_data は revision を返さない。実機 V9.7 で確かめた)
+            return new JsonArray(keys.Select(e => (JsonNode?)(e == DeskNetsTableDefinition.RevisionColumn
+                ? new JsonObject { ["field_name"] = "revision" }
+                : new JsonObject { [name] = e })).ToArray()).ToJsonString(DeskNetsValues.JsonOptions);
         }
 
         /// <summary>絞り込み条件 ({"item": [...]})。</summary>
@@ -360,12 +363,17 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// <summary>
         /// 添付ファイルの中身を読む。url は <see cref="ToDownloadUrl"/> で付け替えたもの。
         /// アクセスキーはヘッダー (GET)。AccessKeyIn=Parameter のときはヘッダーに付けず、POST のフォームで送る (URL に書くとアクセスログに残る)。
+        /// POST ではサーバーが URL のクエリを読まない (クエリを残してフォームにアクセスキーだけ入れるとログイン画面へ転送される。実物で確認) ので、
+        /// クエリの項目もフォームに移し、URL はクエリなしで送る。
         /// </summary>
         internal async Task<byte[]> DownloadAsync(Uri url)
         {
             var inParameter = Settings.AccessKeyIn == DeskNetsAccessKeyIn.Parameter;
             using var response = await SendAsync(() => inParameter
-                ? new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(new KeyValuePair<string, string>[] { new(AccessKeyParameter, Settings.AccessKey) }) }
+                ? new HttpRequestMessage(HttpMethod.Post, new UriBuilder(url) { Query = string.Empty }.Uri)
+                {
+                    Content = new FormUrlEncodedContent(ParseQuery(url.Query).Append(new(AccessKeyParameter, Settings.AccessKey)))
+                }
                 : new HttpRequestMessage(HttpMethod.Get, url), true, inParameter ? null : Settings.AccessKey);
             var content = await response.Content.ReadAsByteArrayAsync();
             //失敗は JSON (status = ng) で返ることがある
@@ -379,6 +387,19 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 }
             }
             return content;
+        }
+
+        /// <summary>URL のクエリを名前と値の並びにする (順は保つ)。</summary>
+        static List<KeyValuePair<string, string>> ParseQuery(string query)
+        {
+            static string Decode(string s) => Uri.UnescapeDataString(s.Replace('+', ' '));
+            var result = new List<KeyValuePair<string, string>>();
+            foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var index = part.IndexOf('=');
+                result.Add(index < 0 ? new(Decode(part), string.Empty) : new(Decode(part[..index]), Decode(part[(index + 1)..])));
+            }
+            return result;
         }
 
         // ---------------------------------------------------------------- 利用者のアカウントの確認 (ログイン)
@@ -503,8 +524,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             var add = Get("errmsgadd");
             var detail = (message.Length == 0 ? "the request failed" : message) +
                          (no.Length == 0 ? string.Empty : $" (errorno {no})") + (add.Length == 0 ? string.Empty : $" [{add}]");
-            throw new DeskNetsException("desknet's NEO: " + detail, DeskNetsErrorKind.Unknown, status, no, message, add) { IsStatusNg = true };
+            throw new DeskNetsException("desknet's NEO: " + detail, no == NoAccessRightErrorNo ? DeskNetsErrorKind.Authentication : DeskNetsErrorKind.Unknown, status, no, message, add) { IsStatusNg = true };
         }
+
+        //アクセス権が無い (W10008。実機 V9.7 で、閲覧だけのユーザーの書き込み・削除できないユーザーの削除が返した)。ほかの errorno は公開の仕様に無いので種類を当てない
+        const string NoAccessRightErrorNo = "-10008";
 
         static HttpContent CreateContent(List<KeyValuePair<string, string>> fields, List<FormFile>? files)
         {
@@ -519,9 +543,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             }
             foreach (var file in files)
             {
+                //Content-Disposition を Content-Type より先に書く (逆だと desknet's NEO が本文なしの HTTP 409 を返す。実機 V9.7 で確かめた)
                 var part = new ByteArrayContent(file.Content);
-                part.Headers.ContentType = MediaTypeHeaderValue.TryParse(file.ContentType, out var type) ? type : new MediaTypeHeaderValue(DeskNetsAttachments.DefaultContentType);
                 part.Headers.TryAddWithoutValidation("Content-Disposition", $"form-data; name=\"{EscapeQuoted(file.Name)}\"; filename=\"{EscapeQuoted(file.FileName)}\"");
+                part.Headers.ContentType = MediaTypeHeaderValue.TryParse(file.ContentType, out var type) ? type : new MediaTypeHeaderValue(DeskNetsAttachments.DefaultContentType);
                 form.Add(part);
             }
             return form;

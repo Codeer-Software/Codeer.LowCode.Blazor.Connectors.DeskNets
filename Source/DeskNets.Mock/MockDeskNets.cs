@@ -435,6 +435,8 @@ namespace DeskNets.Mock
                     l.TargetApp = ResolveAppForData(l.App) ?? throw new InvalidDataException($"{path} の {field.Name}: 参照先のアプリ {l.App} がありません。");
                     l.KeyField = app.FindByNameOrAlias(app.Fields, l.Key) ?? throw new InvalidDataException($"{path} の {field.Name}: キーの部品 '{l.Key}' がありません。");
                     l.MatchField = l.Match == null ? l.TargetApp.IdField : l.TargetApp.FindByNameOrAlias(l.TargetApp.Fields, l.Match) ?? throw new InvalidDataException($"{path} の {field.Name}: 参照先の部品 '{l.Match}' がありません。");
+                    //結び直すたびに入れ直す (AddField などでアプリを結び直すと重なる)
+                    l.TargetFields.Clear();
                     foreach (var key in l.Fields)
                     {
                         var target = l.TargetApp.FindByNameOrAlias(l.TargetApp.Fields, key) ?? throw new InvalidDataException($"{path} の {field.Name}: 参照先の部品 '{key}' がありません。");

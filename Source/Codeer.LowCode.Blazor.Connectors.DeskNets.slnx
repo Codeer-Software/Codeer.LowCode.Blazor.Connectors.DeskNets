@@ -7,6 +7,8 @@
   </Folder>
   <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets/Codeer.LowCode.Blazor.Connectors.DeskNets.csproj" />
   <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.Designer/Codeer.LowCode.Blazor.Connectors.DeskNets.Designer.csproj" />
+  <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest/Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest.csproj" />
+  <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest/Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest.csproj" />
   <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.Server/Codeer.LowCode.Blazor.Connectors.DeskNets.Server.csproj" />
   <Project Path="Codeer.LowCode.Blazor.Connectors.DeskNets.Test/Codeer.LowCode.Blazor.Connectors.DeskNets.Test.csproj" />
   <Project Path="DeskNets.Mock/DeskNets.Mock.csproj" />

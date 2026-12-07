@@ -241,14 +241,16 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         };
 
         /// <summary>
-        /// fields に書く部品のキー (列 + 条件の列 + データ ID の部品。$revision は応答の revision なので書かない)。
-        /// 数が MaxListFields を超えたら NotSupported (分けて読んで突き合わせない)。
+        /// fields に書く部品のキー (列 + 条件の列 + データ ID の部品。$revision を読むなら最後に $revision (fields には revision と書く))。
+        /// 部品の数が MaxListFields を超えたら NotSupported (分けて読んで突き合わせない)。revision は部品でないので数えない (公式の仕様: fields を省いたときの 50 件に revision は含まれない)。
         /// </summary>
         static List<string> Fields(DeskNetsConnection connection, DeskNetsTableDefinition definition, IEnumerable<string> columns, FilterNode? filter)
         {
             var keys = new List<string> { definition.IdKey };
+            var revision = false;
             foreach (var column in columns.Concat(ColumnsOf(filter)))
             {
+                if (column == DeskNetsTableDefinition.RevisionColumn) revision = true;
                 if (column is DeskNetsTableDefinition.IdColumn or DeskNetsTableDefinition.RevisionColumn) continue;
                 if (!keys.Contains(column, StringComparer.Ordinal)) keys.Add(column);
             }
@@ -256,6 +258,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             if (0 < max && max < keys.Count)
                 throw new DeskNetsException($"Reading {keys.Count} parts of desknet's NEO table '{definition.Name}' at once exceeds MaxListFields ({max}). " +
                     "Reduce the columns of the list (or the columns used in its condition and sorting), or raise MaxListFields if the desknet's NEO allows it.");
+            if (revision) keys.Add(DeskNetsTableDefinition.RevisionColumn);
             return keys;
         }
 

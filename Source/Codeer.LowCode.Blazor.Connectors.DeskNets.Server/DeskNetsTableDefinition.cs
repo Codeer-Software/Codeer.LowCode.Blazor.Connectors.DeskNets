@@ -165,6 +165,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             => response.ValueKind == JsonValueKind.Object && response.TryGetProperty("fields", out var fields) ? Items(fields) : new();
 
         /// <summary>部品のキー (部品名か部品識別子)。識別子のアプリで識別子が無ければ空。</summary>
+        //識別子のアプリで識別子の無い部品の警告 (部品名で示す)
+        static string NoIdentifierWarning(JsonElement field, string where)
+            => $"The part '{GetText(field, "name") ?? string.Empty}' of {where} is skipped: it has no identifier (an app read by identifier returns only parts that have one).";
+
         static string KeyOf(JsonElement field, DeskNetsFieldKey fieldKey)
             => (fieldKey == DeskNetsFieldKey.Alias ? GetText(field, "field_alias") : GetText(field, "name")) ?? string.Empty;
 
@@ -202,8 +206,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (i == idIndex) continue;
                 var field = fields[i];
                 var key = KeyOf(field, fieldKey);
-                //識別子のアプリで識別子の無い部品は API が返さないので列にしない
-                if (key.Length == 0) continue;
+                //識別子のアプリで識別子の無い部品は API が返さないので列にしない (システムの部品でなければ、外したことをメタ情報の更新で知らせる)
+                if (key.Length == 0)
+                {
+                    if (!IsOn(field, "system")) warnings.Add(NoIdentifierWarning(field, $"table '{tableName}'"));
+                    continue;
+                }
                 var label = $"part '{key}' of table '{tableName}'";
                 if (keys[key] != 1)
                 {
@@ -311,7 +319,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                     if (i == rowIdIndex) continue;
                     var childField = childFields[i];
                     var childKey = KeyOf(childField, fieldKey);
-                    if (childKey.Length == 0) continue;
+                    if (childKey.Length == 0)
+                    {
+                        if (!IsOn(childField, "system")) warnings.Add(NoIdentifierWarning(childField, label));
+                        continue;
+                    }
                     var childLabel = $"part '{childKey}' in {label}";
                     if (childKeys[childKey] != 1 || childKey == rowIdKey)
                     {

@@ -194,11 +194,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         }
 
         /// <summary>
-        /// 同じ名前のパラメーターを 2 つ以上送るときの名前 (公式の仕様の「# で始まる文字列を付けてパラメーター名の重複を避ける」)。
-        /// index は 0 始まり。1 つ目は {{キー}}、2 つ目から {{キー#2}}・{{キー#3}}…。suffix は }} の後ろ (.del_attachment_id など)。
+        /// 部品のパラメーターの名前 ({{キー}}。suffix は }} の後ろ (.del_attachment_id など))。
+        /// ファイルを 2 つ以上足す・消すときも同じ名前を繰り返す (実機 V9.7 で確かめた: {{キー#2}} は部品が無い (E111)・{{キー}}#2.del_attachment_id は不正な要求 (E10002))。
         /// </summary>
-        internal static string ParameterName(string key, int index, string suffix = "")
-            => "{{" + key + (index == 0 ? string.Empty : "#" + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)) + "}}" + suffix;
+        internal static string ParameterName(string key, string suffix = "") => "{{" + key + "}}" + suffix;
 
         static byte[]? FromBase64(string text)
         {

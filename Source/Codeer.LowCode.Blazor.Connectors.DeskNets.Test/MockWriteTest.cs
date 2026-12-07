@@ -284,6 +284,18 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             Assert.That(_h.Mock.GetDataIds("@customers"), Has.Count.EqualTo(15));
         }
 
+        [Test]
+        public async Task 部品を足してもモックの参照データ一覧の部品は重ならない()
+        {
+            var mock = MockDeskNets.FromFile(MockHarness.DataPath);
+            mock.AddField("@customers", new JsonObject { ["name"] = "追加1", ["type"] = "number" });
+            mock.AddField("@customers", new JsonObject { ["name"] = "追加2", ["type"] = "number" });
+            await using var h = await MockHarness.StartAsync(mock);
+
+            var orders = (await h.Connector.GetDefinitionAsync("Customer")).FindColumn("受注一覧")!;
+            Assert.That(orders.Children!.Select(e => e.Name), Is.EqualTo(new[] { "受注番号", "件名", "状態", "受注日" }));
+        }
+
         static Task<MockHarness> StartWithSoftDeleteAsync()
         {
             var mock = MockDeskNets.FromFile(MockHarness.DataPath);

@@ -323,6 +323,8 @@ namespace DeskNets.Mock
             {
                 if (item is not JsonObject o) throw new MockDeskNetsException(MockErrorNo.InvalidParameter, "fields の要素はオブジェクトにしてください。", "fields");
                 MockField? field;
+                //{"field_name":"revision"} は部品でなく版 (ListData が見る)
+                if (AsString(o["field_name"]) == "revision") continue;
                 if (AsString(o["field_name"]) is { Length: > 0 } name) field = app.Fields.FirstOrDefault(e => e.Name == name);
                 else if (AsString(o["field_alias"]) is { Length: > 0 } alias) field = app.Fields.FirstOrDefault(e => e.Alias == alias);
                 else throw new MockDeskNetsException(MockErrorNo.InvalidParameter, "fields の要素には field_name か field_alias が要ります。", "fields");
@@ -333,6 +335,10 @@ namespace DeskNets.Mock
                 throw new MockDeskNetsException(MockErrorNo.TooManyFields, $"fields に指定できる部品は {Settings.CloudMaxFields} 件までです。", "fields");
             return result;
         }
+
+        //fields (形は ParseFieldsParam で確かめ済み) に {"field_name":"revision"} があるか
+        static bool FieldsHaveRevision(Params p)
+            => JsonNode.Parse(p.Get("fields")!) is JsonArray array && array.Any(e => e is JsonObject o && AsString(o["field_name"]) == "revision");
 
         /// <summary>filter と keyword で絞った記録 (data_id の昇順)。</summary>
         List<StoredRecord> Select(MockApp app, Params p, List<MockField>? fields)
@@ -388,7 +394,7 @@ namespace DeskNets.Mock
             else
             {
                 output = selected.Where(e => !omitted.Contains(e.Type)).ToList();
-                includeRevision = Settings.ListRevisionWithFields;
+                includeRevision = Settings.ListRevisionWithFields || FieldsHaveRevision(p);
             }
             var context = new OutputContext { Caller = caller, CanWriteRecord = (caller.GetPermission(app.Id) & MockPermission.Write) != 0, LoadRelList = true, Url = UrlBase(request) };
             var items = new JsonArray();
@@ -482,12 +488,6 @@ namespace DeskNets.Mock
         //{{部品}}・{{部品}}.del_attachment_id・{{表部品}}行.{{部品}}・{{表部品}}行.{{部品}}.del_attachment_id
         static readonly Regex ParamName = new(@"^\{\{(?<k>.+?)\}\}(?:(?<row>\d+)\.\{\{(?<k2>.+?)\}\})?(?<del>\.del_attachment_id)?$", RegexOptions.CultureInvariant);
 
-        /// <summary>部品のキーの後ろの "#文字" を外す (公式の仕様: 同じパラメーターを送るときに # で始まる文字列を付けて重複を避ける)。</summary>
-        static string StripHash(string key)
-        {
-            var i = key.IndexOf('#');
-            return i < 0 ? key : key[..i];
-        }
 
         sealed class RowInput
         {
@@ -511,14 +511,14 @@ namespace DeskNets.Mock
             var set = new WriteSet();
             MockField Top(string key, string param)
             {
-                var field = app.FindByKey(StripHash(key)) ?? throw new MockDeskNetsException(MockErrorNo.FieldNotFound, $"部品が見つかりません ({param})。", param);
+                var field = app.FindByKey(key) ?? throw new MockDeskNetsException(MockErrorNo.FieldNotFound, $"部品が見つかりません ({param})。", param);
                 CheckWritable(app, field, caller, param);
                 return field;
             }
             MockField Child(MockField table, string key, string param)
             {
                 if (table.Type != MockFieldTypes.InputList) throw new MockDeskNetsException(MockErrorNo.InvalidParameter, $"表部品ではありません ({param})。", param);
-                var field = table.Children.FirstOrDefault(e => app.KeyOf(e) == StripHash(key)) ?? throw new MockDeskNetsException(MockErrorNo.FieldNotFound, $"表部品の中の部品が見つかりません ({param})。", param);
+                var field = table.Children.FirstOrDefault(e => app.KeyOf(e) == key) ?? throw new MockDeskNetsException(MockErrorNo.FieldNotFound, $"表部品の中の部品が見つかりません ({param})。", param);
                 if (field.Type != MockFieldTypes.Files) throw new MockDeskNetsException(MockErrorNo.InvalidParameter, $"添付ファイルの部品ではありません ({param})。", param);
                 return field;
             }
@@ -528,7 +528,7 @@ namespace DeskNets.Mock
                 var m = ParamName.Match(name);
                 if (!m.Success) continue;
                 var key = m.Groups["k"].Value;
-                if (StripHash(key) == "revision" && !m.Groups["row"].Success && !m.Groups["del"].Success)
+                if (key == "revision" && !m.Groups["row"].Success && !m.Groups["del"].Success)
                 {
                     set.Revision = value;
                     continue;

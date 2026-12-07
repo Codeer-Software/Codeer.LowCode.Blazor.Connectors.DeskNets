@@ -58,8 +58,11 @@ namespace DeskNets.Mock
         /// <summary>並びの昇順で空を先にするか (既定 true = 昇順で先・降順で後)。</summary>
         public bool EmptyFirstInAscending { get; set; } = true;
 
-        /// <summary>list_data で fields を指定したときも revision を返すか (既定 true)。</summary>
-        public bool ListRevisionWithFields { get; set; } = true;
+        /// <summary>
+        /// list_data で fields を指定したとき、fields に {"field_name":"revision"} が無くても revision を返すか
+        /// (既定 false = 返さない。実機 V9.7 と同じ。fields に revision があれば設定によらず返す)。
+        /// </summary>
+        public bool ListRevisionWithFields { get; set; }
 
         /// <summary>list_data が値を返さない部品の種類 (既定 rel_list。fields で指定しても返さない)。</summary>
         public List<string> ListOmittedTypes { get; set; } = new() { MockFieldTypes.RelList };

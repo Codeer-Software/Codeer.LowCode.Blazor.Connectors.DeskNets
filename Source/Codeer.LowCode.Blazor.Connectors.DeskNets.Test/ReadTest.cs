@@ -109,7 +109,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             await ReadAsync("CustomerLocked");
 
             var list = CustomerLists.Single();
-            Assert.That(list.Fields, Is.EquivalentTo(new[] { TestApps.IdKey, "Name", "Files" }));
+            //版は fields に revision と書いて頼む (書かないと実機の list_data は revision を返さない)
+            Assert.That(list.Fields, Is.EquivalentTo(new[] { TestApps.IdKey, "Name", "Files", "revision" }));
             Assert.That(list.Param("offset"), Is.EqualTo("0"));
             //版は revision.val で読む
             var row = (await ReadAsync("CustomerLocked")).Single();

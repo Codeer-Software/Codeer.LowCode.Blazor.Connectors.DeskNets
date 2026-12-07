@@ -80,12 +80,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
-        public async Task ファイルを2つ足すと2つ目は番号つきの名前で送る()
+        public async Task ファイルを2つ足すと2つとも同じ名前で送る()
         {
             AssertSucceeded(await SaveAsync(1, Value(Addition("a.txt", "a"), Addition("b.bin", "bb", null))));
 
             Assert.That(Files(1).Select(e => e.Name), Is.EqualTo(new[] { "見積書.txt", "地図.txt", "a.txt", "b.bin" }));
-            Assert.That(UpdateRequest.Files.Select(e => e.Key), Is.EqualTo(new[] { "{{資料}}", "{{資料#2}}" }));
+            Assert.That(UpdateRequest.Files.Select(e => e.Key), Is.EqualTo(new[] { "{{資料}}", "{{資料}}" }));
             Assert.That(_h.Mock.GetAttachment(long.Parse(Files(1)[3].Id, CultureInfo.InvariantCulture))!.MimeType, Is.EqualTo("application/octet-stream"));
         }
 
@@ -104,7 +104,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             AssertSucceeded(await SaveAsync(1, Value(Deletion("2"), Deletion("3"))));
 
             Assert.That(Files(1), Is.Empty);
-            Assert.That((UpdateRequest.Get("{{資料}}.del_attachment_id"), UpdateRequest.Get("{{資料#2}}.del_attachment_id")), Is.EqualTo(("2", "3")));
+            Assert.That(UpdateRequest.Parameters.Where(e => e.Key == "{{資料}}.del_attachment_id").Select(e => e.Value), Is.EqualTo(new[] { "2", "3" }));
             //表の中の添付は消えない
             Assert.That(_h.Mock.GetAttachment(1), Is.Not.Null);
         }
@@ -138,7 +138,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             AssertSucceeded(result);
             Assert.That(Files(long.Parse(result.DestinationId, CultureInfo.InvariantCulture)).Select(e => e.Name), Is.EqualTo(new[] { "x.txt", "y.txt" }));
             Assert.That(Files(1), Has.Count.EqualTo(2), "作成の消すは無視");
-            Assert.That(_h.Requests("insert_data").Single().Files.Select(e => e.Key), Is.EqualTo(new[] { "{{資料}}", "{{資料#2}}" }));
+            Assert.That(_h.Requests("insert_data").Single().Files.Select(e => e.Key), Is.EqualTo(new[] { "{{資料}}", "{{資料}}" }));
         }
 
         [Test]

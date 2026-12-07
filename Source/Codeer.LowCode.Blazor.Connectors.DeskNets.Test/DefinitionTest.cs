@@ -126,13 +126,14 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
-        public void 部品識別子のアプリは識別子の無い部品を黙って外しデータIDに識別子が無ければエラー()
+        public void 部品識別子のアプリは識別子の無い部品を外して警告しデータIDに識別子が無ければエラー()
         {
             var warnings = new List<string>();
             var t = Parse(TestApps.Task, warnings, DeskNetsFieldKey.Alias);
             Assert.That(t.Columns.Select(e => e.Name), Is.EqualTo(new[] { "$id", "$revision", "title" }));
             Assert.That(t.IdKey, Is.EqualTo("data_id"));
-            Assert.That(warnings, Is.Empty);
+            //システムの部品 (登録日時) は警告しない
+            Assert.That(warnings, Is.EqualTo(new[] { "The part 'メモ' of table 'T' is skipped: it has no identifier (an app read by identifier returns only parts that have one)." }));
 
             Assert.That(() => Parse(TestApps.Region, new(), DeskNetsFieldKey.Alias), Throws.InstanceOf<DeskNetsException>().With.Message.Contains("identifier"));
         }
@@ -164,7 +165,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             {
                 TestApps.AddApps(fake);
                 var warnings = await DeskNetsMetadataFile.UpdateAsync(TestConnections.Create(fake), _dir);
-                Assert.That(warnings, Is.Empty);
+                //Tasks (部品識別子のアプリ) の識別子の無いメモだけ警告
+                Assert.That(warnings, Has.Count.EqualTo(1).And.All.Contains("'メモ' of table 'Tasks'"));
                 Assert.That(fake.Requests.Count(e => e.Is("get_app")), Is.EqualTo(4));
             }
             var file = Directory.GetFiles(_dir, "desknets.DN.metadata.json", SearchOption.AllDirectories).Single();

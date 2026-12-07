@@ -476,9 +476,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             var write = _h.Fake.WriteRequests.Single();
             Assert.That(write.IsMultipart, Is.True);
             Assert.That(write.Param("{{Name}}"), Is.EqualTo("A"));
-            //2 つ目からは {{key#2}}。作成では消す指定は見ない
+            //2 つ目も同じ名前 (実機は {{key#2}} を部品が無いとして断る)。作成では消す指定は見ない
             Assert.That(write.Files.Select(e => (e.Name, e.FileName, e.ContentType, Encoding.UTF8.GetString(e.Content))),
-                Is.EqualTo(new[] { ("{{Files}}", "メモ.txt", "text/plain", "abc"), ("{{Files#2}}", "b.txt", "text/plain", "de") }));
+                Is.EqualTo(new[] { ("{{Files}}", "メモ.txt", "text/plain", "abc"), ("{{Files}}", "b.txt", "text/plain", "de") }));
+            //Content-Disposition が先 (Content-Type が先だと実機は本文なしの HTTP 409)
+            Assert.That(write.Files.Select(e => e.HeaderNames.Take(2)), Has.All.EqualTo(new[] { "Content-Disposition", "Content-Type" }));
             Assert.That(write.Form.Any(e => e.Key.Contains("del_attachment_id")), Is.False);
         }
 
@@ -497,7 +499,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             var write = _h.Fake.WriteRequests.Single();
             Assert.That(write.Form.Where(e => e.Key.Contains("del_attachment_id")), Is.EqualTo(new KeyValuePair<string, string>[]
             {
-                new("{{Files}}.del_attachment_id", "901"), new("{{Files#2}}.del_attachment_id", "900"),
+                new("{{Files}}.del_attachment_id", "901"), new("{{Files}}.del_attachment_id", "900"),
             }));
             Assert.That(write.Files.Single().Name, Is.EqualTo("{{Files}}"));
         }
@@ -577,7 +579,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             Assert.That(await connection.DownloadAsync(new Uri("https://example.com/cgi-bin/dneo/f.cgi?id=1")), Is.EqualTo(new byte[] { 7 }));
             var request = _h.Fake.Requests.Last();
             Assert.That(request.Method, Is.EqualTo(HttpMethod.Post));
-            Assert.That(request.Url, Does.Not.Contain("access_key"));
+            Assert.That(request.Url, Is.EqualTo("https://example.com/cgi-bin/dneo/f.cgi"), "クエリはフォームに移す");
+            Assert.That(request.Param("id"), Is.EqualTo("1"));
             Assert.That(request.Param("access_key"), Is.EqualTo("fake-access-key"));
             Assert.That(request.Header("X-Desknets-Auth"), Is.Null);
         }

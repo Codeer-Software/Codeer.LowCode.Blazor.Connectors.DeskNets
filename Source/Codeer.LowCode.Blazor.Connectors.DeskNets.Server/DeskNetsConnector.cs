@@ -105,12 +105,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 if (column.Kind == DeskNetsColumnKind.Files && !column.IsReadOnly)
                 {
                     var change = DeskNetsAttachments.ParseChange(definition.Name, name, item.Value);
-                    files.AddRange(change.Additions.Select((e, i) => new DeskNetsConnection.FormFile(DeskNetsAttachments.ParameterName(name, i), e.Name, e.ContentType, e.Content)));
+                    files.AddRange(change.Additions.Select(e => new DeskNetsConnection.FormFile(DeskNetsAttachments.ParameterName(name), e.Name, e.ContentType, e.Content)));
                     continue;
                 }
                 if (item.Value == null) continue;
                 if (column.IsReadOnly) throw ReadOnlyColumn(definition, name);
-                values.Add(new(DeskNetsAttachments.ParameterName(name, 0), DeskNetsValues.ToFormValue(definition.Name, column, item.Value)));
+                values.Add(new(DeskNetsAttachments.ParameterName(name), DeskNetsValues.ToFormValue(definition.Name, column, item.Value)));
             }
             var id = await _connection.InsertAsync(command.TableName, values, files);
             //読み出しで返すのと同じ値 ($id は数値の列)
@@ -190,7 +190,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                     continue;
                 }
                 if (column.IsReadOnly) throw ReadOnlyColumn(definition, name);
-                values.Add(new(DeskNetsAttachments.ParameterName(name, 0), DeskNetsValues.ToFormValue(definition.Name, column, item.Value)));
+                values.Add(new(DeskNetsAttachments.ParameterName(name), DeskNetsValues.ToFormValue(definition.Name, column, item.Value)));
             }
             if (id == null) return new ConnectorUpdateResult { IsUpdated = false };
 
@@ -233,11 +233,11 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
                 {
                     var stored = DeskNetsAttachments.ReadFiles(rows[0].TryGetValue(name, out var v) ? v as string : null).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
                     var deletions = attachments[name].Deletions.Where(stored.Contains).ToList();
-                    for (var i = 0; i < deletions.Count; i++) values.Add(new(DeskNetsAttachments.ParameterName(name, i, ".del_attachment_id"), deletions[i]));
+                    foreach (var deletion in deletions) values.Add(new(DeskNetsAttachments.ParameterName(name, ".del_attachment_id"), deletion));
                 }
             }
             foreach (var (name, change) in attachments)
-                files.AddRange(change.Additions.Select((e, i) => new DeskNetsConnection.FormFile(DeskNetsAttachments.ParameterName(name, i), e.Name, e.ContentType, e.Content)));
+                files.AddRange(change.Additions.Select(e => new DeskNetsConnection.FormFile(DeskNetsAttachments.ParameterName(name), e.Name, e.ContentType, e.Content)));
 
             //送る値が無くても送る (本体は版を進めるために保存する。AppSuite も版を進める)
             try

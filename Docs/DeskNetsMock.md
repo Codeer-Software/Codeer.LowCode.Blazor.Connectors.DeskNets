@@ -165,7 +165,7 @@ Provider=DeskNets;Url=http://localhost:5086/cgi-bin/dneo/dneo.cgi;AccessKey=mock
 
 ## 対応している操作
 
-`/cgi-bin/dneo/{モジュール名}.cgi` に GET でも POST でも応えます。パラメーターはクエリ文字列・フォーム (`application/x-www-form-urlencoded`)・multipart のどれでも読み、同じ名前が複数あれば全部読みます。
+`/cgi-bin/dneo/{モジュール名}.cgi` に GET でも POST でも応えます。パラメーターは GET ではクエリ文字列、POST ではフォーム (`application/x-www-form-urlencoded`)・multipart から読み (実物と同じく POST では URL のクエリを読みません)、同じ名前が複数あれば全部読みます。
 応答は JSON (`status` が先頭) で、失敗も HTTP 200 の `{"status":"ng","errorno":9020,"errormessage":"...","errmsgadd":"app_id"}` です (Basic 認証・429・404 と、仕込んだ障害を除く)。下の表のほかの操作は `errorno` 9012 です。
 
 | モジュール | action | 内容 |
@@ -194,7 +194,7 @@ Provider=DeskNets;Url=http://localhost:5086/cgi-bin/dneo/dneo.cgi;AccessKey=mock
 | 渡し方 | 内容 |
 |---|---|
 | ヘッダー `X-Desknets-Auth: アクセスキー` | 両方あればこちらを使う。設定 `acceptHeaderKey` が false なら、ヘッダーは無いものとして扱う |
-| パラメーター `access_key` | クエリ文字列かフォーム |
+| パラメーター `access_key` | GET はクエリ文字列・POST はフォーム |
 
 - 使えるキーは、`users` の `accessKeys` (アクセスキー設定で発行したキーの代わり) と、`login` で発行したキー (`mock-login-...`。ログインした日の 4 日後の 0 時まで有効) です
 - 設定 `basicAuthUser` を入れると、全部の要求に Basic 認証が要ります。違えば HTTP 401 (JSON でない本文・`WWW-Authenticate` つき)
@@ -274,7 +274,7 @@ Provider=DeskNets;Url=http://localhost:5086/cgi-bin/dneo/dneo.cgi;AccessKey=mock
 
 ### 書き込み (insert_data / update_data)
 
-部品の値は `{{部品のキー}}` という名前のパラメーターで送ります (キーはアプリの設定で部品名か部品識別子)。`{{部品のキー#2}}` のように `#` から後ろは無視します。`{{` で始まらないパラメーターは無視します。
+部品の値は `{{部品のキー}}` という名前のパラメーターで送ります (キーはアプリの設定で部品名か部品識別子)。`{{部品のキー#2}}` のように括弧の中に `#` を書くと、部品が見つからないエラーです (実物と同じ)。ファイルを 2 つ以上足す・消すときは同じ名前を繰り返します。`{{` で始まらないパラメーターは無視します。
 
 | 種類 | 送る値 |
 |---|---|
@@ -330,7 +330,7 @@ Provider=DeskNets;Url=http://localhost:5086/cgi-bin/dneo/dneo.cgi;AccessKey=mock
 | `emptyMatchesComparison` | false | 大小の比較 (`<` `<=` `>` `>=`) が空の行を含むか |
 | `ignoreCase` | false | 文字の比較 (`=`・`!=`・`includes`・`starts_with`・`ends_with`・`contains`・キーワード) と並びで大文字と小文字を区別しないか |
 | `emptyFirstInAscending` | true | 並びで空を先にするか (下の「モックが決めた動き」の並び) |
-| `listRevisionWithFields` | true | `list_data` で `fields` を書いたときも `revision` を返すか |
+| `listRevisionWithFields` | false | `list_data` で `fields` を書いたとき、`fields` に `{"field_name":"revision"}` が無くても `revision` を返すか (実物は返さない。`revision` を書けば設定によらず返す) |
 | `listOmittedTypes` | `["rel_list"]` | `list_data` が値を返さない部品の種類 |
 | `defaultListFieldCount` | 50 | `fields` を省略したときに返す部品の数 (`revision` を含む) |
 
@@ -459,7 +459,7 @@ TestServer で立てると、モックが接続を切ったとき (`DisconnectNe
 - **文字の比較**: 文字コード順 (序数) で、大文字と小文字を区別します (`ignoreCase`)。`includes` は部分一致です
 - **並び**: 並びの指定が無ければデータ ID の昇順、同じ値の行はデータ ID の昇順です。空の値は、既定では昇順で先頭・降順で最後になります (`emptyFirstInAscending` を false にすると昇順で最後・降順で先頭)。文字は序数順です
 - **並べられる種類**: textbox / radio / select / number / date / time / datetime / id / expression だけです (ほかは 9011)
-- **`list_data` の `revision`**: `fields` を書いたときも返します (`listRevisionWithFields`)。参照データ一覧は返しません (`listOmittedTypes`)
+- **`list_data` の `revision`**: `fields` を書いたときは、`fields` に `{"field_name":"revision"}` があるときだけ返します (実物と同じ。`listRevisionWithFields` で変えられます)。参照データ一覧は返しません (`listOmittedTypes`)
 - **`fields` の書き方**: `field_name` と `field_alias` はアプリの設定 (部品名 / 部品識別子) に関係なく、どちらでも受けます。表の外の部品だけです。無い部品は 9022
 - **書けない部品への書き込み**: 読み込み専用・システム・参照・自動計算・参照データ一覧・部品の権限 (`read` でも `none` でも) のある部品に値を送ると 9031 にします (無視しません)。知らない部品のキーは 9022、同じ部品に値を 2 つ送ると 9011 です
 - **値の書式**: 書式・選択肢に合わない値・無いユーザー / 組織の ID は 9050 です。datetime に秒を付けると 9050 です。number は `-12.5` の形 (指数・桁区切りなし) だけを受けます

@@ -37,6 +37,8 @@ Source/
 ├── Codeer.LowCode.Blazor.Connectors.DeskNets.Designer/ # デザイナ用 (WPF)。DeskNetsDesignerInitializer と SpecDocs/DeskNets.md
 ├── DeskNets.Mock/                                      # desknet's NEO / AppSuite の API のモック (ASP.NET Core)。パッケージにしない
 ├── Codeer.LowCode.Blazor.Connectors.DeskNets.Test/     # NUnit。HTTP の偽物 (Harness/FakeDeskNets) の単体テストと、モック (TestServer) + 本体の ModuleDataIO の結合テスト (Mock*Test・Harness/MockHarness)
+├── Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest/ # NUnit の GUI テスト。Example のデザイナを起動して Friendly で操作する (Tools > desknet's NEO のメタ情報を更新)
+├── Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest/ # NUnit のブラウザテスト (ヘッドレス Chrome)。Example の Web アプリを別プロセスで起動して操作する
 └── Example/                                            # サンプル (パッケージにしない)。モックを相手に動く。動かし方は Docs/Example.md
 ```
 
@@ -50,8 +52,51 @@ MSBUILDDISABLENODEREUSE=1 dotnet build Codeer.LowCode.Blazor.Connectors.DeskNets
 MSBUILDDISABLENODEREUSE=1 dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.Test -m:1
 ```
 
+実物の desknet's NEO を相手にした結合テスト (`LiveTest`・カテゴリ `DeskNetsLive`) は、環境変数 `DESKNETS_RUN_LIVE=1`・`DESKNETS_TEST_URL` (dneo.cgi の URL)・`DESKNETS_TEST_ACCESS_KEY` があるときだけ接続する (無ければ飛ばす。`DESKNETS_RUN_LIVE=1` で値が無ければ設定不足で失敗)。
+`DESKNETS_LIVE_TRACE=1` で、失敗したテストの出力に応答の本文の先頭を出す (要求の本文・ヘッダーは出さない)。テスト環境と手順は `Docs/DeskNets-Live-Test.md` (Git の管理外)。
+
 `.Designer` と `Example/LowCodeApp.Designer` は WPF なので dotnet CLI ではなく VS の MSBuild でビルドする
 (`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`)。
+
+### GUI テスト (DesignerTest)
+
+`DesignerTest` も WPF なので VS の MSBuild でビルドする (DesignerTest をビルドすると Example のデザイナも先にビルドされる)。
+テストの実行は別コマンドで `dotnet test --no-build`。
+
+```bash
+cd Source
+MSBUILDDISABLENODEREUSE=1 "C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest/Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest.csproj -restore -m:1 -v:m -p:UseSharedCompilation=false
+dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest/bin/Debug/net8.0-windows/Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest.dll --no-build --filter "TestCategory!=DeskNetsLive"
+```
+
+- 実行するとデザイナの画面が実際に立ち上がる (テストごとに起動して閉じる)。操作中はマウス・キーボードに触らない
+- CLB のライセンスを登録したマシンで動かす (起動時のライセンス確認を通る前提)
+- モックはテストのプロセスの中で Kestrel に立てる (127.0.0.1 の空きポート・テストの間だけ)。部品を足す・消すときは、データの JSON を差し替えて同じポートで立て直す
+  (`MockDeskNets.AddField` は使わない: 参照データ一覧のあるアプリで呼ぶと、その一覧の部品が呼ぶたびに重なって get_app に出る)
+- デザインのプロジェクトはテストごとの一時フォルダに `Example/Design` を写したもの (Example/Design そのものは変えない)。設定 `designer.settings.Development.json` はその写しに書き、テストの後にフォルダごと消す
+- 1 回の起動に上限 (120 秒) があり、超えるとそのテストが起動したデザイナだけを止める (プロセス名で一括に止めない)
+- WebView (Blazor) の中は WPF のラッパーで触れないので、表からのモジュール作成とデザインチェックは対象プロセスの中の API を直接呼ぶ
+  (作成は DB から取り込むときと同じ変換 `DbColumnFieldConverter.ConvertForModule` + デザイナの保存)
+- 更新したメタ情報のファイルは `Example/Design/ServerFiles/desknets.DeskNets.metadata.json` と同じ内容になることを確かめる (モックの定義を変えたら、Example のファイルもメニューで更新し直す)
+- 接続文字列の誤りのテスト (`UpdateMetadata_WithInvalidConnectionString_*`) は Ignore (接続文字列の書き方に誤りがあると、プロジェクトを開いた直後にデザイナが落ちる。直ったら外す)
+- 実物の desknet's NEO (`Live_*`・カテゴリ `DeskNetsLive`) は、上の `LiveTest` と同じ環境変数のときだけ。接続文字列 (`Apps=LiveCases:1:Name`) を一時フォルダの設定に書いてメタ情報を更新するだけで、データは書かない。キー・URL はテストの出力に出さない
+
+### ブラウザのテスト (SeleniumTest)
+
+```bash
+cd Source
+MSBUILDDISABLENODEREUSE=1 dotnet build Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest -m:1
+dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest --no-build
+```
+
+- ビルドすると Example の Server も同じ構成 (Debug / Release) でビルドされ、テストはその出力 (`bin/<構成>/net10.0`) を `dotnet` で起動する。CLB のライセンスを登録したマシンで動かす
+- モックはテストのプロセスの中で Kestrel に立てる (127.0.0.1 の空きポート)。一時フォルダに SQLite (`Example/Data/main.sql`) と App.zip (`Example/Design` から作る) を作り、設定は環境変数で Web アプリに渡す
+- 一覧・検索はモックの初期データ (mock-data.json) を前提にしている。保存の結果はモックのデータ (`MockDeskNets.GetRecords` など) で確かめる
+- 画面の変化は条件待ち (上限 30 秒 = `WebDriverManager.WaitTimeout`)。超えたらフリーズとして失敗にする。失敗するとスクリーンショット (出力の `TestResults`) とサーバーの出力が残る
+- モックのシナリオ (`Scenario`) は SetUpFixture (`ScenarioSetUp`) がモック・Web アプリ・Chrome を 1 つずつ立てる。desknet's NEO のアカウントでのログイン (`DeskNetsLoginTest`) は Chrome だけ別に立てる
+- 実物の desknet's NEO (`Live/LiveCaseTest`・カテゴリ `DeskNetsLive`) は、上の `LiveTest` と同じ環境変数のときだけ (無ければ Ignore)。`Example/Design` を一時フォルダに写し、
+  実機のアプリを指すモジュール `Live/LiveCase.mod.json` とメニューを足し、写しのメタ情報を実機の get_app から作り直して (`DeskNetsMetadataFile.UpdateAsync`。Example の Web アプリは表の定義をメタ情報のファイルから読む) から起動する。
+  基準行は読むだけ。書くのは `CLB-RUN-<GUID>` の一時行だけで、失敗しても後始末 (コネクターで直接削除) する。キー・URL はテストの出力に出さない (サーバーの出力は伏せてから出す)
 
 ## 設計: 本体のデータソースのコネクター (IDataSourceConnector) の実装
 
@@ -107,12 +152,15 @@ Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<ア�
 | `DeskNetsException` | `Kind` (`DeskNetsErrorKind`: Authentication / NotFound / InvalidRequest / NotSupported / ServiceUnavailable / WriteResultUnknown / Unknown)・`StatusCode` (HTTP)・`ErrorNo` / `ErrorMessage` / `ErrorMessageAdd` (応答の errorno / errormessage / errmsgadd) |
 | `DeskNetsAccountResult` / `DeskNetsAccountStatus` | `Status` (Succeeded / InvalidCredentials / Failed)・`UserId`・`Name`・`Message` |
 
+デザイナ (`DeskNetsDesignerInitializer`): `CreateConnectors` は接続文字列に誤りがあるデータソースを飛ばす (例外にするとプロジェクトを開いた時点でデザイナが止まる)。誤りはモジュールが使うデータソースだけデザインチェック (`AppSettingsDesignCheckInfo`) とメタ情報の更新のエラーで知らせる。
+`Setup` は本体の列の変換 (`AddDbColumnTransformHandler`) を足す: desknet's NEO のデータソースの `$id` → システムの Id (`IdFieldDesign`・Name = Id)、`$revision` → システムの楽観ロック (`IncrementVersion` = true)、`RawDbTypeName` が `desknets_files` の列 → `DeskNetsAttachmentsFieldDesign`。
+
 表と列の定義の型・計画 (`QueryPlans`)・実行 (`QueryExecutor`) は internal (外へは定義のファイルと本体の DbTableDefinition で見せる)。画面のフィールドのパッケージは Kintone 版と同じ 5 つ (`DeskNetsAttachmentsFieldDesign` / `FieldData` / `Field` / `FieldComponent` / `DeskNetsFieldsInitializer`)。
 
 ### 名前の対応
 
 - 表名 (DbTable) = `Apps` で付けた名前
-- 列名 (DbColumn) = そのアプリの部品のキー (`FieldKey` が `Name` なら部品名、`Alias` なら部品識別子。日本語もそのまま)。`Alias` のアプリでは識別子の無い部品は列にしない (API が返さない)
+- 列名 (DbColumn) = そのアプリの部品のキー (`FieldKey` が `Name` なら部品名、`Alias` なら部品識別子。日本語もそのまま)。`Alias` のアプリでは識別子の無い部品は列にしない (API が返さない。システムの部品でなければメタ情報の更新のときに警告として出す)
 - レコードのデータ ID = `$id`、版 = `$revision` (どちらもこのコネクターが付ける名前)。データ ID の部品 (種類 `id`・`system` = on・参照部品でない・表の中でない最初のもの) は自分のキーでは列にせず `$id` として見せる。
   応答のレコードからデータ ID を読むキーはこの部品のキー。見つからないアプリは定義のエラー (理由を書く)
 - 部品のキーが重なる (同じ名前が 2 つ)・`$id` / `$revision` と重なる・`.` や `"` を含むものは列にせず、メタ情報の更新のときに警告として出す
@@ -121,7 +169,8 @@ Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<ア�
 - 絞り込み (`filter`) と並び (`sort_field_id`) は数値の部品 ID で書く決まり。部品 ID は環境 (開発・本番) で違うことがあるので定義のファイルには持たず、
   **実行時にアプリごとに最初の 1 回 `get_app` を呼んで「部品のキー → 部品 ID」を引いて接続が生きている間持つ** (定義のファイルは列の契約 = 名前と種類、部品 ID は接続先のもの)。
   定義にある列のキーが接続先に無ければ、その列を条件・並びに使ったときに `NotFound` (列の名前と「メタ情報を更新して配り直す」を書く)。別の部品には絶対に当てない
-- `get_app` は V9.6 以降。失敗したら「アプリの定義の取得には desknet's NEO V9.6 以降が必要」をメッセージに足す (権限のエラーと混ぜない = 応答の errorno / errormessage もそのまま入れる)
+- `get_app` は V9.6 以降。失敗したら「アプリの定義の取得には desknet's NEO V9.6 以降が必要」をメッセージに足す (権限のエラーと混ぜない = 応答の errorno / errormessage もそのまま入れる)。認証・権限の失敗 (`Authentication`) には足さない (版と関係ない)
+- `status` = ng の `Kind` は Unknown。ただし errorno -10008 (W10008 アクセス権がありません。実機で確認) だけは Authentication。ほかの errorno は公開の仕様に無いので種類を当てない (HTTP 401 / 403 も Authentication)
 
 ### 型 (DeskNetsTableDefinition)
 
@@ -218,8 +267,8 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 - 読む: 応答の `child_records.item` → `[{"$id": "行のデータ ID", "部品のキー": 値, ...}]`。値の形は親の列と同じ規則 (数値は JSON の数値、日付・日時は文字、時刻は `HH:mm:ss` の文字、複数選択は配列)。行が無ければ null。
   行のデータ ID のキーは、行の部品のうち種類 `id`・`system` = on のもののキー (`Alias` のアプリでは `data_id`、`Name` のアプリでは「表部品のデータID」と公式の仕様にある)
 - 書く: 変更後の全部の行を送る (AppSuite の仕様: 送らなかった行は消える・送った順に並ぶ)。`$id` のある行はその行、無ければ新しい行。読み取り専用の項目・定義に無いキーは送らない。コネクターで差分を計算しない
-- 表の中の添付ファイルは読むだけ
-- 一覧 (`list_data`) が表部品の値を返すかは部品別の機能対応表次第 (未確認)。返らなければ一覧では null、詳細 (`get_data`) で入る
+- 表の中の添付ファイルは読むだけ (行の JSON に添付の値があっても送らない = 保存は成功し、行の添付は変わらない。実機で確認。読んだ行の JSON には `親データID` も入る)
+- 一覧 (`list_data`) は表部品・参照データ一覧の値を返さない (実機で確認)。一覧では null、詳細 (`get_data`) で入る。添付は一覧でも返る
 - 参照データ一覧 (rel_list) は同じ形で読むだけ
 
 ### 添付ファイル (files)
@@ -229,11 +278,14 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 - 書く値: JSON 配列の要素のうち `base64` があるもの = 足す (`name` 必須・`contentType` 省略で octet-stream)、`deleted: true` = 消す (`id` 必須)。それ以外の要素は見ない。形が違えば InvalidRequest
 - 更新: `update_data` を multipart で 1 回 (ファイルの追加 = `{{部品のキー}}` のファイル、削除 = `{{部品のキー}}.del_attachment_id`)。AppSuite は 1 回の要求で版の確認・値・添付をまとめて書くので、Kintone 版のような先のアップロードは無い。
   消す ID は、更新の前に `get_data` で読んだそのレコードのその部品に今ある添付の ID だけ送る (無いものは黙って外す)
-- 同じ名前のパラメーターを 2 つ以上送るとき (ファイルを 2 つ足す・2 つ消す) は、2 つ目から部品のキーの後ろに `#番号` を付ける (`{{資料#2}}`。公式の仕様の「# で始まる文字列を付けてパラメーター名の重複を避ける」)
+- ファイルを 2 つ以上足す・消すときも同じ名前 (`{{資料}}` / `{{資料}}.del_attachment_id`) を繰り返す。実機 (V9.7) では `{{資料#2}}` は部品が無い (E111)、`{{資料}}#2.del_attachment_id` は不正な要求 (E10002) で断られた (`{{資料}}#2` のファイルは通るが、削除と形をそろえて繰り返しにした)
+- multipart のファイルの部分は `Content-Disposition` を `Content-Type` より先に書く (逆だと実機は本文なしの HTTP 409 を返す)
+- 同じレコードの同じ部品に同じ名前のファイルを足すと、実機は W8000128 (添付ファイル名が重複) で断る
 - 作成: 足すものだけ (消すは無視)
 - ダウンロード: `DeskNetsAttachments.GetAttachmentAsync` (static。`db.GetConnector(データソース名)` が `DeskNetsConnector` であることも確かめる)。Kintone 版と同じ確かめ (モジュール・フィールドの型名・列が files か・Id が `$id` か) のあと `io.GetListAsync` (現在の利用者の権限) で 1 件読み、その値に添付の ID があるときだけ、
   `get_data` の応答の添付の `url` からファイル名とクエリだけを取り、**接続文字列の `Url` と同じホスト・同じディレクトリに付け替えて**アクセスキーつきで読む (応答の URL のホストへアクセスキーを送らない。クライアントが指定した URL も使わない)。失敗は全部 null。
-  アクセスキーはヘッダー (GET)。`AccessKeyIn=Parameter` のときはヘッダーに付けず POST のフォームで送る (URL に書かない = アクセスログに残さない)
+  アクセスキーはヘッダー (GET)。`AccessKeyIn=Parameter` のときはヘッダーに付けず POST のフォームで送る (URL に書かない = アクセスログに残さない)。
+  実機は POST では URL のクエリを読まない (クエリを残してフォームにキーだけ入れると、ログイン画面への 302 になる) ので、クエリの項目もフォームに移してクエリなしの URL へ送る
 - Controller は Example だけ。ライブラリに持たない
 - 添付・表部品の列は条件 (null の判定以外)・並び・集計に使えない (`NotSupported`)
 
@@ -289,30 +341,37 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 
 ## 未検証・未実装
 
-**実物の desknet's NEO には一度もつないでいない。** テストは HTTP の偽物とモックが相手。モックは公式の仕様の記述から作ったもので、実物の動きの裏付けではない。
-実物で確かめること・未実装・知っている制限は実装が進んだら書き足す (最初から分かっているもの):
+2026-12-07 に、実物 (desknet's NEO V9.7 R1.0b・クラウド) に `LiveTest` と `Live/` の実機テスト (指示書 `Docs/DeskNets-Live-Test-Extended.md`) でつないだ。確かめたこと:
 
-- データ ID の部品のキー (部品識別子のアプリでシステムの部品に識別子があるか・レコードの応答のどのキーにデータ ID が入るか)
-- `fields` を書いたとき `revision` が応答に入るか・`$revision` が更新のたびに 1 ずつ進むか
-- 版の不一致・無いレコード・権限なしの応答 (HTTP の状態と errorno)
-- 絞り込みの演算子が空の行をどう扱うか・`=` と `includes` の大文字と小文字・並びで空が並ぶ位置と同じ値の行の順
-- 日時・時刻の比較の細かさ (分)・登録日時 / 更新日時の秒
-- 値を空にする書き込みが空の文字で通るか (数値・日付・選択)
-- 一覧 (`list_data`) が表部品・添付の値を返すか
-- 同じ名前のパラメーター (`#番号`) での複数のファイルの追加・複数の添付の削除
-- 添付のダウンロードの URL (ホストを付け替えて読めるか)
-- ヘッダーでキーを受け取れない Web サーバー・Basic 認証の環境・Windows 版 (`.exe`)
-- `login` の失敗の応答の形
-- サーバーに任せた並びで、同じ値の行の順が要求ごとに変わらないか (変わると、ページングなしの全件読み (500 行ずつ) で行が飛びうる。重なりは捨てるが飛びは分からない)
+- 定義 (`get_app`) と、データ ID の部品 (部品名「データID」・識別子 `data_id`) が `$id` になること。全部品の種類の列の型・読み取り専用 (自動計算は結果が数値でも文字の列)
+- 作成 (版 1)・版つきの更新 (版が 1 進む)・古い版の更新は `status` = ng・errorno -8000801 (W8000801。HTTP 200)・削除
+- `list_data` は `fields` を書くと `revision` を返さない。`{"field_name":"revision"}` を足すと返す (部品識別子のアプリでも通る)。`get_data` は返す。`fields` を省くと先頭の 44 部品とシステムの部品・`revision`。51 部品以上は W8000809
+- 無い ID: `get_data` / `update_data` は ng・errorno -110 (W110)。`delete_data` は **status = ok・delete_count 1** (無い行でも成功として返る)
+- 絞り込み: 文字の `=` は大文字と小文字を区別し、`includes` は区別しない。`<>`・比較・In / Not In は空の行を含まない (3 値の論理)。日時・時刻の比較は秒まで正しい。選択肢に無い値 (`D`) での `=`
+- 並び: サーバーに任せた並びは空が昇順で先・降順で後 (メモリで並べると逆)。同じ値の行の順は要求ごとに変わらない (1,200 行を 450 行ずつ 2 回読んで同じ・重なりも飛びも無い)。ページなしの全件読みは 500 行ずつ続けて読める
+- 書き込み: 全部の書ける部品を空の文字で空にできる。日時は秒を切り捨てて保存 (登録日時・更新日時は秒まで入る)。選択肢に無い値は E8000100。同じ名前の添付は W8000128。自動計算の数値は `"24.68"` のような文字で返る
+- 表部品: 行の `$id` は更新の後も保たれる。表の中の添付は読める (行の JSON に書く値があってもコネクターは送らない)。一覧は表部品・参照データ一覧を返さない (添付は返す)
+- 部品識別子のアプリ: `@識別子` と数値の ID のどちらでも読める・表部品の行のキーは `data_id`・識別子の無い部品は列にならずメタ情報の更新で警告
+- 結合 (LinkField)・一覧の項目での条件 (exists)・参照部品 (読み取り専用)・集計 (月の軸・選択の軸・空の軸が 1 つ)
+- 添付: 日本語名のテキストとバイナリを 1 回の更新で足す・ダウンロード (URL の付け替え) の中身・2 つの添付を 1 回で消す。書き方は上の「添付ファイル」
+- アクセスキーの誤り・ログアウトしたキーは本文なしの **HTTP 403** (`Kind` = Authentication)。`login` の失敗は、誤ったパスワードも存在しない ID も ng・errorno -11004 (見分けられない)。正しいパスワードの `login` は user_id と名前を返し、`logout` が通る
+- 権限: 権限の無い操作 (閲覧だけのユーザーの作成・更新・削除、削除できないユーザーの削除、権限の無いアプリの get_app・list_data・get_data・insert_data) はどれも HTTP 200・ng・errorno -10008 (W10008)。
+  部品の権限で参照できない部品は値が null で返り、その部品で絞ると 1 行も当たらない。変更できない部品は、そのユーザーのキーで読んだ定義で読み取り専用になる (コネクターが送る前に断る)
+- 混み具合: 同時に 15 本送ると 14 本が 429 で、約 10 秒で戻る。コネクターは 429 を待って読み直す
+- Web サーバーの設定 (テストの中の中継サーバーで): `AccessKeyIn=Parameter` での読み書きと添付のダウンロード・Basic 認証 (誤ったパスワードは 401 = Authentication)・ヘッダーを捨てる Web サーバーでは Header が 403 で Parameter が通る・リダイレクトに従わない
+
+実物でまだ確かめていないこと:
+
+- アプリに権限の無い専用のユーザー (P5-d) は、ユーザー数の上限で作れなかった。K4 は閲覧だけのユーザーで、権限の無い P4 のアプリを読んで確かめた (専用のキーを置けばそちらを使う)
 - 添付のダウンロードの失敗が HTTP 200 + JSON 以外 (HTML など) で返らないか (返ると、その本文をファイルの中身として渡してしまう)
-- `AccessKeyIn=Parameter` のときの添付のダウンロードを POST で受け付けるか
+- 実際の Basic 認証の Web サーバー (テストは中継サーバーで確かめた)・Windows 版 (`.exe`)
 
-知っている制限 (モックで確かめた):
+知っている制限:
 
-- サーバーに任せた並びの空の位置は AppSuite のもの (モックの既定は昇順で先)。メモリで並べたときは昇順で後 = 条件が正確かどうかで空の位置が変わりうる
+- サーバーに任せた並びの空の位置は AppSuite のもの (実物は昇順で先・降順で後。モックの既定も同じ)。メモリで並べたときは昇順で後 = 条件が正確かどうかで空の位置が変わりうる
 - 並びが 1 列のとき、同じ値の行の順は AppSuite のもの (本体は `$id` の並びを足さない)
-- AppSuite の文字の一致・「含む」が大文字と小文字を区別しない場合、サーバーに任せた条件はそれに従い、メモリで評価する条件 (or の中など) は区別する
-- アクセスキーの誤りは `status` = ng で返る (エラー番号が公開されていない) ので、`Kind` は Authentication でなく Unknown になる
+- AppSuite の「含む」は大文字と小文字を区別しない (実物。`=` は区別する)。サーバーに任せた条件はそれに従い、メモリで評価する条件 (or の中など) は区別する
 - 結合 (LinkField) の相手の表は `$id` の値ごとに 1 回ずつ読む (一覧の行の相手が多いと要求が増える)
 - 物理削除は版を確かめない (上の「書き込み」)
+- 無い ID の削除は、実物が成功 (delete_count 1) を返すので、コネクターも成功で終わる (行が無いことは確かめない)
 - 前方一致・後方一致は使えない (本体が部分一致しか渡さない。AppSuite の `starts_with` / `ends_with` は使っていない)

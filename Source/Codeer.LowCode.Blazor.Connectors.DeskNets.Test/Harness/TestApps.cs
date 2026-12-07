@@ -82,7 +82,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Harness
               "fields": { "item": [
                 { "id": "401", "name": "データID", "field_alias": "data_id", "type": "id", "system": "on" },
                 { "id": "402", "name": "件名", "field_alias": "title", "type": "textbox" },
-                { "id": "403", "name": "メモ", "type": "textarea" }
+                { "id": "403", "name": "メモ", "type": "textarea" },
+                { "id": "404", "name": "登録日時", "type": "datetime", "system": "on", "readonly": "on" }
               ] }
             }
             """;

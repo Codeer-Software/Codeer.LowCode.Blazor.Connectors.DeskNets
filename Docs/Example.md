@@ -120,3 +120,16 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 - ダウンロードの口 `LowCodeApp.Server/Controllers/DeskNetsAttachmentsController.cs` (ログインが要る・そのレコードのその部品のファイルだけ返す)
 
 DB とデザインの置き場所は `LowCodeApp.Server/appsettings.Development.json` (`ConnectionStrings:Main`・`DesignFileDirectory`) です。環境変数 `ConnectionStrings__Main`・`DesignFileDirectory` でも上書きできます。
+
+## ブラウザのテスト
+
+`Source/Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest` は、ここまでの手順を一時フォルダで自動で行い (モック・DB・App.zip・アプリの起動)、ヘッドレスの Chrome で操作します。
+上の手順で作った設定や DB は使いません。Chrome と、CLB のライセンスを登録したマシンが要ります。
+
+```
+cd Source
+MSBUILDDISABLENODEREUSE=1 dotnet build Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest -m:1
+dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest --no-build
+```
+
+顧客の一覧・検索・作成・更新・削除と楽観ロックの競合、受注のリンク越しの検索と並び・表部品の明細の編集、添付ファイルの追加・ダウンロード・削除、顧客別の受注の集計、desknet's NEO のアカウントでのログインを試します。
