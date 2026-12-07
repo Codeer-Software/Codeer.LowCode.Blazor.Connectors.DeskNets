@@ -72,17 +72,8 @@ GUI テストは実際にデザイナの画面が立ち上がるので、流し�
 
 実物を相手にしたテストは、環境変数 `DESKNETS_RUN_LIVE=1` のときだけつなぎます (無ければ飛ばします)。接続先とキーは環境変数で渡し、リポジトリには置きません。
 
-| 環境変数 | 内容 |
-|---|---|
-| `DESKNETS_TEST_URL` | テスト環境の `dneo.cgi` の URL |
-| `DESKNETS_TEST_ACCESS_KEY` | 専用ユーザーのアクセスキー |
-| `DESKNETS_TEST_LOGIN_ID` / `DESKNETS_TEST_PASSWORD` | 専用ユーザーのログイン ID とパスワード (ログインのテスト) |
-| `DESKNETS_TEST_ACCESS_KEY_READONLY` / `_NODELETE` / `_FIELDPERM` / `_NOAPP` | 権限の違うユーザーのアクセスキー (権限のテスト。`_NOAPP` は無くても動きます) |
-| `DESKNETS_LIVE_TRACE` | `1` で、失敗したテストの出力に応答の本文の先頭を出します (調べるとき用) |
-
-- 値はリポジトリの外に置きます。前任者は `.vs/` (Git の管理外) に Windows の DPAPI で暗号化したファイルを置き、実行の前に環境変数へ読み込んでいました ([DeskNets-Live-Test-Extended.md](DeskNets-Live-Test-Extended.md) の「4. 実行と完了条件」)。DPAPI のファイルは作った Windows の利用者でしか開けないので、引き継ぐ人は自分で作り直します
-- テスト環境の手順書 `Docs/DeskNets-Live-Test.md` は接続先の URL を含むので Git に入れていません。テスト環境の URL・アカウント・キーと一緒に、前任者から受け取ってください
-- テスト環境に用意したアプリと基準行 (アプリ ID・部品・基準の値) は [DeskNets-Live-Test-Extended.md](DeskNets-Live-Test-Extended.md) の「準備した値」にあります
+テスト環境 (desknet's NEO の環境・アプリと基準のデータ・ユーザー・アクセスキー) を何も無い状態から作る手順と、環境変数・接続情報の置き方・流し方は [TestEnvironment.md](TestEnvironment.md) にあります。
+前任者の環境と接続情報は引き継がない前提です (DPAPI のファイルは作った Windows の利用者でしか開けないので、引き継ぐ人は自分で作り直します)。
 
 ## 読む順
 
@@ -91,7 +82,8 @@ GUI テストは実際にデザイナの画面が立ち上がるので、流し�
 3. [CLAUDE.md](../CLAUDE.md) — 設計の全部 (なぜそうしたか・決めてあること・実物で確かめたこと・知っている制限)。Claude Code 用ですが、人が読む設計書でもあります
 4. [TODO.md](TODO.md) — 残っている作業
 5. [DeskNetsMock.md](DeskNetsMock.md)・[Example.md](Example.md) — モックとサンプルのアプリ
-6. [DeskNets-Live-Test-Extended.md](DeskNets-Live-Test-Extended.md) — 実物を相手にしたテストの準備と項目
+6. [TestEnvironment.md](TestEnvironment.md) — 実物を相手にしたテストの環境を作る手順
+7. [DeskNets-Live-Test-Extended.md](DeskNets-Live-Test-Extended.md) — 実物を相手にしたテストの項目 (指示書)
 
 `DeskNets-API-Inventory.md`・`DeskNets-AppSuite-Connector.md` は、作り始める前の外部の調査資料です。提案であって決定ではありません (食い違う所は CLAUDE.md が正。採らなかった点は CLAUDE.md の「決めてあること」)。
 
@@ -141,5 +133,5 @@ desknet's NEO への保存はレコードごとに確定します。途中で失
 
 - 最初の依頼は「`Docs/Handover.md` と `Docs/TODO.md` を読んで、現在地を教えて」で通じます
 - 設計を変えた・実物で何かが分かったときは、CLAUDE.md も一緒に直させてください (次に開いたときの前提になります)
-- 実物を相手にしたテストを流させるときは、環境変数を自分で設定してから頼みます (キーを会話に貼らない)
+- 実物を相手にしたテストの環境を作るときは「`Docs/TestEnvironment.md` に沿ってテスト環境を作りたい」と頼みます。キーなどの秘密は自分の PowerShell でファイルに置き、会話に貼りません
 - 個人の設定 (`.claude/settings.local.json`・`CLAUDE.local.md`) は Git に入りません。チームで共有したい設定ができたら `.claude/settings.json` に置いてコミットします

@@ -58,7 +58,8 @@ MSBUILDDISABLENODEREUSE=1 dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.
 ```
 
 実物の desknet's NEO を相手にした結合テスト (`LiveTest`・カテゴリ `DeskNetsLive`) は、環境変数 `DESKNETS_RUN_LIVE=1`・`DESKNETS_TEST_URL` (dneo.cgi の URL)・`DESKNETS_TEST_ACCESS_KEY` があるときだけ接続する (無ければ飛ばす。`DESKNETS_RUN_LIVE=1` で値が無ければ設定不足で失敗)。
-`DESKNETS_LIVE_TRACE=1` で、失敗したテストの出力に応答の本文の先頭を出す (要求の本文・ヘッダーは出さない)。テスト環境と手順は `Docs/DeskNets-Live-Test.md` (接続先の URL を含むので Git の管理外。手元に無ければ前任者から受け取る)。
+`DESKNETS_LIVE_TRACE=1` で、失敗したテストの出力に応答の本文の先頭を出す (要求の本文・ヘッダーは出さない)。
+**テスト環境を何も無い状態から作る手順 (アプリ・部品・基準のデータ・ユーザー・接続情報の置き方・流し方) は `Docs/TestEnvironment.md`。** 担当者と会話しながらその文書の順に進める。
 追加の実機テスト (`Live/`) は、ほかに `DESKNETS_TEST_LOGIN_ID`・`DESKNETS_TEST_PASSWORD`・`DESKNETS_TEST_ACCESS_KEY_READONLY` / `_NODELETE` / `_FIELDPERM` (/ `_NOAPP`) を使う。準備と項目は `Docs/DeskNets-Live-Test-Extended.md`。
 実機に書いてよいのは、テストが作る `CLB-RUN-<GUID>` の一時行と、P2 のアプリに置いてある `CLB-BULK-0001`〜`1200` だけ (基準行は読むだけ)。`L2` は誤ったパスワードを 1 回送る (同じ実行の `L5` が正しいログインをする。ロックまでの回数の設定は確かめていない)。
 
