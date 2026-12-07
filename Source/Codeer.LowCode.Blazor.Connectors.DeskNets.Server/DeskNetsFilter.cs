@@ -325,7 +325,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
         /// <summary>
         /// 読んだ行 (<see cref="DeskNetsValues.ToValues"/> の結果) で条件を評価する。3 値の論理 (空の値との比較は不明 = null)。
-        /// 文字の "" は null (読んだ時点で null)。文字の一致・部分一致は大文字と小文字を区別する。
+        /// 文字の "" は null (読んだ時点で null)。文字の一致は大文字と小文字を区別し、部分一致は区別しない (AppSuite の = と includes に合わせる。実機 V9.7 で確認)。
         /// </summary>
         internal static bool? Evaluate(FilterNode node, DeskNetsTableDefinition definition, Dictionary<string, object?> row)
         {
@@ -382,7 +382,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             {
                 var text = value as string ?? DeskNetsValues.KeyText(value);
                 var pattern = predicate.Value as string ?? DeskNetsValues.KeyText(predicate.Value);
-                return text.Contains(pattern, StringComparison.Ordinal);
+                return text.Contains(pattern, StringComparison.OrdinalIgnoreCase);
             }
             //列の種類で表せない値との比較は unknown にする (どの行とも一致しない。DB なら型のエラー)
             if (!DeskNetsValues.TryConvert(column.Kind, predicate.Value, out var right)) return null;

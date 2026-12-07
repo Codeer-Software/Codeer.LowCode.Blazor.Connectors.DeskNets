@@ -572,6 +572,20 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
+        public async Task Parameterのダウンロードはクエリの項目を順にデコードしてフォームに移す()
+        {
+            var connection = TestConnections.Create(_h.Fake, extra: ";AccessKeyIn=Parameter");
+            _h.Fake.Downloads["/cgi-bin/dneo/f.cgi?action=download_data_file&name=a%20b&q=c%20d&flag=&id=1&id=2"] = new byte[] { 1 };
+            Assert.That(await connection.DownloadAsync(new Uri("https://example.com/cgi-bin/dneo/f.cgi?action=download_data_file&name=a%20b&q=c+d&flag&id=1&id=2")), Is.EqualTo(new byte[] { 1 }));
+            var request = _h.Fake.Requests.Last();
+            Assert.That(request.Url, Is.EqualTo("https://example.com/cgi-bin/dneo/f.cgi"));
+            Assert.That(request.Form.Select(e => (e.Key, e.Value)), Is.EqualTo(new[]
+            {
+                ("action", "download_data_file"), ("name", "a b"), ("q", "c d"), ("flag", ""), ("id", "1"), ("id", "2"), ("access_key", "fake-access-key"),
+            }));
+        }
+
+        [Test]
         public async Task ParameterならダウンロードはアクセスキーをフォームでPOSTしURLとヘッダーに書かない()
         {
             var connection = TestConnections.Create(_h.Fake, extra: ";AccessKeyIn=Parameter");

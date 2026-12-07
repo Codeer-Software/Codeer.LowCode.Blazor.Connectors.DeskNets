@@ -321,14 +321,14 @@ Provider=DeskNets;Url=http://localhost:5086/cgi-bin/dneo/dneo.cgi;AccessKey=mock
 | `acceptHeaderKey` | true | `X-Desknets-Auth` を受け付けるか。false = ヘッダーでキーを受け取れない Web サーバーを真似る |
 | `basicAuthUser` / `basicAuthPassword` | null | Web サーバーの Basic 認証 (null なら無し) |
 | `accessUrl` | null | [URL 設定] のアクセス URL の代わり (例 `https://desknets.example.invalid/cgi-bin/dneo/dneo.cgi`)。添付ファイル・アイコンの URL を作るのに使う |
-| `cloudEdition` / `cloudMaxFields` | false / 50 | クラウド版を真似る。`list_data` / `count_data` の `fields` が上限を超えたら `errorno` 9061 |
+| `cloudEdition` / `cloudMaxFields` | false / 50 | クラウド版を真似る。`list_data` / `count_data` の `fields` の要素 (版 `{"field_name":"revision"}` も数える。実物と同じ) が上限を超えたら `errorno` 9061 |
 | `emulateQueue` | false | 「待ちが一定の件数を超えると 429」を真似る。オフでも要求は 1 つずつ順に処理する |
 | `queueLimit` | 10 | 待ちがこの件数を超えたら 429 |
 | `tooManyRequestsSeconds` | 10 | 429 を返し続ける秒数 |
 | `processingMilliseconds` | 0 | 1 要求の処理にかける時間 (`emulateQueue` のときだけ。待ちを作るため) |
 | `emptyMatchesNegation` | true | 否定の比較 (`!=`・`not_includes`・`not_contains`) が空の行を含むか |
 | `emptyMatchesComparison` | false | 大小の比較 (`<` `<=` `>` `>=`) が空の行を含むか |
-| `ignoreCase` | false | 文字の比較 (`=`・`!=`・`includes`・`starts_with`・`ends_with`・`contains`・キーワード) と並びで大文字と小文字を区別しないか |
+| `ignoreCase` | false | 文字の比較 (`=`・`!=`・`starts_with`・`ends_with`・`contains`・キーワード) と並びで大文字と小文字を区別しないか (`includes` / `not_includes` はこの設定によらず区別しない) |
 | `emptyFirstInAscending` | true | 並びで空を先にするか (下の「モックが決めた動き」の並び) |
 | `listRevisionWithFields` | false | `list_data` で `fields` を書いたとき、`fields` に `{"field_name":"revision"}` が無くても `revision` を返すか (実物は返さない。`revision` を書けば設定によらず返す) |
 | `listOmittedTypes` | `["rel_list"]` | `list_data` が値を返さない部品の種類 |
@@ -456,7 +456,7 @@ TestServer で立てると、モックが接続を切ったとき (`DisconnectNe
 
 - **errorno・errormessage・errmsgadd**: 番号は全部モックが決めた値です (下の「errorno」)。メッセージの文言と `errmsgadd` に入れるもの (パラメーター名など) もモックのものです。失敗はどれも HTTP 200 の `status: ng` で返します
 - **空の値と比較**: 否定の比較 (`!=`・`not_includes`・`not_contains`) は空の行も合うとし (`emptyMatchesNegation`)、大小の比較は空の行を合わないとします (`emptyMatchesComparison`)。`=`・`includes` などは空の行に合いません
-- **文字の比較**: 文字コード順 (序数) で、大文字と小文字を区別します (`ignoreCase`)。`includes` は部分一致です
+- **文字の比較**: 文字コード順 (序数) で、大文字と小文字を区別します (`ignoreCase`)。`includes` は部分一致で、実物 (V9.7) と同じく大文字と小文字を区別しません
 - **並び**: 並びの指定が無ければデータ ID の昇順、同じ値の行はデータ ID の昇順です。空の値は、既定では昇順で先頭・降順で最後になります (`emptyFirstInAscending` を false にすると昇順で最後・降順で先頭)。文字は序数順です
 - **並べられる種類**: textbox / radio / select / number / date / time / datetime / id / expression だけです (ほかは 9011)
 - **`list_data` の `revision`**: `fields` を書いたときは、`fields` に `{"field_name":"revision"}` があるときだけ返します (実物と同じ。`listRevisionWithFields` で変えられます)。参照データ一覧は返しません (`listOmittedTypes`)

@@ -73,7 +73,12 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Live
                 var like = await CodesAsync(Match("Text.Value", MatchComparison.Like, text));
                 Record($"F2 文字 含む {text} (サーバー)", string.Join(",", like));
                 Assert.That(SentToServer("文字", "includes"), Is.True);
-                Assert.That(like, Is.EqualTo(text == "b" ? C(1, 4) : C(2)).Or.EqualTo(C(1, 2, 4)));
+                Assert.That(like, Is.EqualTo(C(1, 2, 4)), "実物 (V9.7) の includes は大文字と小文字を区別しない");
+
+                //or の中はメモリ。サーバーと同じく区別しない
+                var memoryLike = await CodesAsync(MultiMatchCondition.Or(Match("Text.Value", MatchComparison.Like, text), Match("Code.Value", MatchComparison.Equal, "none")));
+                Record($"F2 文字 含む {text} (メモリ)", string.Join(",", memoryLike));
+                Assert.That(memoryLike, Is.EqualTo(like));
             }
         }
 

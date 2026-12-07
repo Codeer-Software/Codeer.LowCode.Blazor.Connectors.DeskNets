@@ -240,7 +240,9 @@ namespace DeskNets.Mock
             {
                 "=" or "!=" => texts.Any(t => values.Any(v => string.Equals(t, v, comparison))),
                 "contains" or "not_contains" => texts.Any(t => values.Any(v => string.Equals(t, v, comparison))),
-                "includes" or "not_includes" or "matches" => texts.Any(t => values.Any(v => t.Contains(v, comparison))),
+                //includes は設定によらず大文字と小文字を区別しない (実物 V9.7。= は区別する)
+                "includes" or "not_includes" => texts.Any(t => values.Any(v => t.Contains(v, StringComparison.OrdinalIgnoreCase))),
+                "matches" => texts.Any(t => values.Any(v => t.Contains(v, comparison))),
                 "starts_with" => texts.Any(t => t.StartsWith(values[0], comparison)),
                 "ends_with" => texts.Any(t => t.EndsWith(values[0], comparison)),
                 _ => false,

@@ -139,6 +139,33 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
+        public void 部品識別子のアプリは表部品の中の識別子の無い部品も外して警告する()
+        {
+            var json = """
+                { "fields": { "item": [
+                  { "id": "1", "name": "データID", "field_alias": "data_id", "type": "id", "system": "on" },
+                  { "id": "2", "name": "明細", "field_alias": "lines", "type": "input_list", "child": { "list": { "item": [
+                    { "id": "21", "name": "表部品のデータID", "field_alias": "data_id", "type": "id", "system": "on" },
+                    { "id": "22", "name": "品名", "field_alias": "item", "type": "textbox" },
+                    { "id": "23", "name": "備考", "type": "textbox" }
+                  ] } } }
+                ] } }
+                """;
+            var warnings = new List<string>();
+            var t = Parse(json, warnings, DeskNetsFieldKey.Alias);
+            Assert.That(t.FindColumn("lines")!.Children!.Select(e => e.Name), Is.EqualTo(new[] { "item" }));
+            Assert.That(warnings, Has.Count.EqualTo(1));
+            Assert.That(warnings[0], Does.Contain("'備考'").And.Contain("'lines'").And.Contain("no identifier"));
+        }
+
+        [Test]
+        public void 部品識別子のアプリのfieldsは識別子で書き版だけfield_nameで書く()
+        {
+            Assert.That(DeskNetsConnection.FieldsJson(DeskNetsFieldKey.Alias, new[] { "data_id", "code", DeskNetsTableDefinition.RevisionColumn }),
+                Is.EqualTo("""[{"field_alias":"data_id"},{"field_alias":"code"},{"field_name":"revision"}]"""));
+        }
+
+        [Test]
         public void 部品IDはキーから引き重なるキーは入れない()
         {
             using var doc = JsonDocument.Parse("""{ "fields": { "item": [ { "id": "1", "name": "A" }, { "id": "2", "name": "B" }, { "id": "3", "name": "B" } ] } }""");

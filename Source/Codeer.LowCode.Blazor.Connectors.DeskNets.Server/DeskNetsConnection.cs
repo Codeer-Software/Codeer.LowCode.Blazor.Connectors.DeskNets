@@ -196,9 +196,10 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
             {
                 return await PostAsync(AppModule, Form("get_app", app.App), null, true);
             }
-            catch (DeskNetsException e) when (e.Kind != DeskNetsErrorKind.Authentication)
+            catch (DeskNetsException e)
             {
-                throw e.WithMessage($"Reading the definition of the app of table '{app.Name}' failed: {e.Message} (Reading the definition of an app requires desknet's NEO V9.6 or later.)");
+                var message = $"Reading the definition of the app of table '{app.Name}' failed: {e.Message}";
+                throw e.WithMessage(e.Kind == DeskNetsErrorKind.Authentication ? message : message + " (Reading the definition of an app requires desknet's NEO V9.6 or later.)");
             }
         }
 

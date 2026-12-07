@@ -267,7 +267,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             _fake.Override(e => e.Is("get_app"), _ => FakeDeskNets.Ng("-10008", "W:アクセス権がありません。[W10008]"));
             var e = Assert.ThrowsAsync<DeskNetsException>(() => Create().GetTableDefinitionAsync("Customer"))!;
             Assert.That((e.Kind, e.ErrorNo, e.IsStatusNg), Is.EqualTo((DeskNetsErrorKind.Authentication, "-10008", true)));
-            Assert.That(e.Message, Does.Not.Contain("V9.6"));
+            Assert.That(e.Message, Does.Not.Contain("V9.6").And.Contain("'Customer'"), "どの表かは出す");
         }
 
         [Test]
@@ -277,7 +277,7 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             _fake.Override(e => e.Is("get_app"), _ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden));
             var e = Assert.ThrowsAsync<DeskNetsException>(() => Create().GetTableDefinitionAsync("Customer"))!;
             Assert.That(e.Kind, Is.EqualTo(DeskNetsErrorKind.Authentication));
-            Assert.That(e.Message, Does.Not.Contain("V9.6"));
+            Assert.That(e.Message, Does.Not.Contain("V9.6").And.Contain("'Customer'"), "どの表かは出す");
         }
 
         [Test]

@@ -64,6 +64,30 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test.Live
             Assert.That(parts.Count, Is.LessThan(55), "fields を省くと全部の部品は返らない");
         }
 
+        [Test, Order(3)]
+        public async Task R5_版も部品の上限に数える()
+        {
+            //サーバーは版 ({"field_name":"revision"}) も fields の上限 (50) に数える (コネクターの MaxListFields の数え方の根拠)
+            var app = WideApp.ToString(CultureInfo.InvariantCulture);
+            Task<(int Status, string Body, TimeSpan Elapsed)> Read(IEnumerable<string> keys)
+                => RawPostAsync("appsr", null, ("action", "list_data"), ("app_id", app), ("fields", DeskNetsConnection.FieldsJson(DeskNetsFieldKey.Name, keys)), ("offset", "0"), ("limit", "1"));
+            var parts49 = new[] { "データID" }.Concat(Enumerable.Range(1, 48).Select(i => $"F{i:00}")).ToList();
+
+            var ok = await Read(parts49.Append(DeskNetsTableDefinition.RevisionColumn));
+            Record("R5 部品 49 個 + 版", $"HTTP={ok.Status} {StatusOf(ok.Body)}");
+            Assert.That(StatusOf(ok.Body), Does.Contain("status=ok"));
+            var item = JsonNode.Parse(ok.Body)!["list"]!["item"]!.AsArray().Single()!.AsObject();
+            Assert.That(item.ContainsKey("revision") && item.ContainsKey("F48"), Is.True, "版と 49 個目の部品が返る");
+
+            var parts50 = await Read(new[] { "データID" }.Concat(Enumerable.Range(1, 49).Select(i => $"F{i:00}")));
+            Record("R5 部品 50 個", $"HTTP={parts50.Status} {StatusOf(parts50.Body)}");
+            Assert.That(StatusOf(parts50.Body), Does.Contain("status=ok"));
+
+            var over = await Read(parts49.Append("F49").Append(DeskNetsTableDefinition.RevisionColumn));
+            Record("R5 部品 50 個 + 版", $"HTTP={over.Status} {StatusOf(over.Body)}");
+            Assert.That(StatusOf(over.Body), Does.Contain("errorno=-8000809"), "版も数に入る");
+        }
+
         [Test, Order(4)]
         public async Task R4_429が返る混み具合でもコネクターは待ってやり直して読める()
         {

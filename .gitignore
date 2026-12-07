@@ -428,3 +428,6 @@ FodyWeavers.xsd
 # Example design: machine-specific connection strings / deploy target, and the designer's editor state
 Source/Example/Design/designer.settings.Development.json
 Source/Example/Design/.ide/
+
+# 実機テストの指示書 (接続先の URL を含む。手元だけに置く)
+Docs/DeskNets-Live-Test.md

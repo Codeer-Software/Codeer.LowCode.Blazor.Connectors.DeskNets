@@ -319,19 +319,21 @@ namespace DeskNets.Mock
                 throw new MockDeskNetsException(MockErrorNo.InvalidParameter, "fields が JSON として読めません。", "fields");
             }
             var result = new List<MockField>();
+            var withRevision = false;
             foreach (var item in array)
             {
                 if (item is not JsonObject o) throw new MockDeskNetsException(MockErrorNo.InvalidParameter, "fields の要素はオブジェクトにしてください。", "fields");
                 MockField? field;
                 //{"field_name":"revision"} は部品でなく版 (ListData が見る)
-                if (AsString(o["field_name"]) == "revision") continue;
+                if (AsString(o["field_name"]) == "revision") { withRevision = true; continue; }
                 if (AsString(o["field_name"]) is { Length: > 0 } name) field = app.Fields.FirstOrDefault(e => e.Name == name);
                 else if (AsString(o["field_alias"]) is { Length: > 0 } alias) field = app.Fields.FirstOrDefault(e => e.Alias == alias);
                 else throw new MockDeskNetsException(MockErrorNo.InvalidParameter, "fields の要素には field_name か field_alias が要ります。", "fields");
                 if (field == null) throw new MockDeskNetsException(MockErrorNo.FieldNotFound, $"fields の部品が見つかりません ({o.ToJsonString(WriteOptions)})。", "fields");
                 if (!result.Contains(field)) result.Add(field);
             }
-            if (Settings.CloudEdition && result.Count > Settings.CloudMaxFields)
+            //実物 (V9.7) は版も上限に数える
+            if (Settings.CloudEdition && result.Count + (withRevision ? 1 : 0) > Settings.CloudMaxFields)
                 throw new MockDeskNetsException(MockErrorNo.TooManyFields, $"fields に指定できる部品は {Settings.CloudMaxFields} 件までです。", "fields");
             return result;
         }

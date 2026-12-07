@@ -430,6 +430,8 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest
                 //$id はシステムの Id、$revision はシステムの楽観ロック、添付ファイルの部品は添付のフィールド (コネクターの列の変換)
                 Assert.That(fields["$id"], Is.EqualTo(new FieldInfo("Id", "IdFieldDesign", false)));
                 Assert.That(fields["$revision"].Type, Is.EqualTo("OptimisticLockingFieldDesign"));
+                var revision = root.GetProperty("Fields").EnumerateArray().Single(e => e.TryGetProperty("DbColumn", out var c) && c.GetString() == "$revision");
+                Assert.That((revision.GetProperty("Name").GetString(), revision.GetProperty("IncrementVersion").GetBoolean()), Is.EqualTo(("OptimisticLocking", true)), "AppSuite は保存のたびに版を 1 進めるので IncrementVersion");
                 Assert.That(fields["資料"].Type, Is.EqualTo("DeskNetsAttachmentsFieldDesign"));
                 Assert.That(fields["顧客コード"].Type, Is.EqualTo("TextFieldDesign"));
                 Assert.That(fields["メールアドレス"].Type, Is.EqualTo("TextFieldDesign"));

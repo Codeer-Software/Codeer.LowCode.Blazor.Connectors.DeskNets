@@ -496,18 +496,16 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         }
 
         [Test]
-        public async Task 大文字小文字を区別しないサーバーではサーバーに任せた文字の比較がサーバーの意味になる()
+        public async Task 含むは大文字小文字を区別せず等しいは区別しサーバーとメモリで同じ()
         {
-            //既定のモック (区別する) では序数の一致
-            Assert.That(await IdsAsync("Customer", Match("Name.Value", MatchComparison.Like, "blue")), Is.EqualTo(new[] { "14" }));
-            Assert.That(await IdsAsync("Customer", Match("Name.Value", MatchComparison.Equal, "blue harbor 物流")), Is.EqualTo(new[] { "14" }));
-
-            _h.Mock.Settings.IgnoreCase = true;
-            //サーバーに任せる比較 (正確に写せる条件) は AppSuite の比較の意味 (CLAUDE.md「AppSuite の「含む」の意味になる」)
-            Assert.That(await IdsAsync("Customer", Match("Name.Value", MatchComparison.Like, "blue")), Is.EqualTo(new[] { "14", "13" }));
-            //メモリで評価する比較 (or の中) は序数のまま
-            var or = MultiMatchCondition.Or(Match("Name.Value", MatchComparison.Like, "blue"), Match("Credit.Value", MatchComparison.Equal, -1m));
-            Assert.That(await IdsAsync("Customer", or), Is.EqualTo(new[] { "14" }));
+            //実物 (V9.7) の includes は区別しない・= は区別する。サーバーに任せた条件とメモリで評価する条件 (or の中) で結果が同じ
+            var like = Match("Name.Value", MatchComparison.Like, "blue");
+            var or = MultiMatchCondition.Or(like, Match("Credit.Value", MatchComparison.Equal, -1m));
+            Assert.That((await IdsAsync("Customer", like)).OrderBy(e => e), Is.EqualTo(new[] { "13", "14" }));
+            Assert.That((await IdsAsync("Customer", or)).OrderBy(e => e), Is.EqualTo(new[] { "13", "14" }));
+            var equal = Match("Name.Value", MatchComparison.Equal, "blue harbor 物流");
+            Assert.That(await IdsAsync("Customer", equal), Is.EqualTo(new[] { "14" }));
+            Assert.That(await IdsAsync("Customer", MultiMatchCondition.Or(equal, Match("Credit.Value", MatchComparison.Equal, -1m))), Is.EqualTo(new[] { "14" }));
         }
     }
 }

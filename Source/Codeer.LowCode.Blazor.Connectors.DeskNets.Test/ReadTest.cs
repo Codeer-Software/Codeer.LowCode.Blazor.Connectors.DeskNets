@@ -410,6 +410,21 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
             Assert.That(e.Message, Does.Contain("MaxListFields"));
         }
 
+        [Test]
+        public async Task 版もMaxListFieldsに数える()
+        {
+            //CustomerLocked の一覧は データ ID・Name・Files・版 の 4 要素 (実物は版も上限に数える)
+            using (var fits = new DeskNetsHarness(";MaxListFields=4"))
+            {
+                await fits.IO.GetListAsync(new SearchCondition("CustomerLocked"), 0);
+                var fields = fits.Fake.Requests.Last(r => r.Is("list_data")).Param("fields")!;
+                Assert.That(fields, Does.EndWith("{\"field_name\":\"revision\"}]"));
+            }
+            using var over = new DeskNetsHarness(";MaxListFields=3");
+            var e = FindDeskNetsException(Assert.CatchAsync(() => over.IO.GetListAsync(new SearchCondition("CustomerLocked"), 0)))!;
+            Assert.That(e.Message, Does.Contain("MaxListFields"));
+        }
+
         // ---------------------------------------------------------------- 結合・集計
 
         [Test]

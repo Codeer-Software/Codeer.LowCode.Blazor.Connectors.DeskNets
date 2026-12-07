@@ -78,7 +78,7 @@ dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.DesignerTest/bin/Debug/net
 - WebView (Blazor) の中は WPF のラッパーで触れないので、表からのモジュール作成とデザインチェックは対象プロセスの中の API を直接呼ぶ
   (作成は DB から取り込むときと同じ変換 `DbColumnFieldConverter.ConvertForModule` + デザイナの保存)
 - 更新したメタ情報のファイルは `Example/Design/ServerFiles/desknets.DeskNets.metadata.json` と同じ内容になることを確かめる (モックの定義を変えたら、Example のファイルもメニューで更新し直す)
-- 接続文字列の誤りのテスト (`UpdateMetadata_WithInvalidConnectionString_*`) は Ignore (接続文字列の書き方に誤りがあると、プロジェクトを開いた直後にデザイナが落ちる。直ったら外す)
+- 接続文字列の誤りのテスト (`UpdateMetadata_WithInvalidConnectionString_*`): 誤りのあるデータソースは飛ばし、デザインチェックで知らせる (デザイナは落ちない)
 - 実物の desknet's NEO (`Live_*`・カテゴリ `DeskNetsLive`) は、上の `LiveTest` と同じ環境変数のときだけ。接続文字列 (`Apps=LiveCases:1:Name`) を一時フォルダの設定に書いてメタ情報を更新するだけで、データは書かない。キー・URL はテストの出力に出さない
 
 ### ブラウザのテスト (SeleniumTest)
@@ -134,7 +134,7 @@ Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<ア�
 | `AccessKeyIn` | `Header` (既定。`X-Desknets-Auth`) か `Parameter` (フォームの `access_key`。ヘッダーでキーを受け取れない Web サーバー用) |
 | `BasicUser` / `BasicPassword` | Web サーバーの Basic 認証 (あるときだけ) |
 | `MaxRows` | ページングなしの読み出し・メモリで評価する読み出し・集計で読む行数の上限 (既定 10000。超えたら黙って切らずにエラー) |
-| `MaxListFields` | 一覧 (list_data) の 1 回の要求で指定する部品の数の上限 (既定 50 = クラウド版の上限。`0` で上限なし = パッケージ版) |
+| `MaxListFields` | 一覧 (list_data) の 1 回の要求で `fields` に書く要素の数の上限 (データ ID の部品と版も数える。既定 50 = クラウド版の上限。`0` で上限なし = パッケージ版) |
 | `TimeoutSeconds` | 1 要求のタイムアウト (既定 100) |
 
 書き方の誤りは黙って既定値にしない (`DeskNetsException`)。メッセージにアクセスキー・パスワードを入れない。
@@ -227,11 +227,11 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 | 自動計算・上に無い組み合わせ・In (textbox / number など) | | — | 写さない (メモリで評価) |
 
 - 列の種類で表せない値 (数値の列に文字など) はどの行とも一致しない (メモリでも同じ)
-- メモリでの評価: 文字の `=` と部分一致は序数 (大文字と小文字を区別する)、文字の `""` は null
+- メモリでの評価: 文字の `=` は序数 (大文字と小文字を区別する)、部分一致は大文字と小文字を区別しない (AppSuite の `=` と `includes` に合わせる。実機で確認)、文字の `""` は null
 - `keyword` (キーワード検索) は使わない (対象の部品がアプリの設定で変わる)
 - 並び: `OrderBy` が 1 列 (または 1 列 + `$id` の昇順) で、列が textbox / radio / select / number / date / time / datetime / `$id` なら `sort_field_id` / `sort_order` (同じ値の行の順と空の位置は AppSuite のもの)。
   並びが無ければ `$id` の昇順で送る (ページがぶれないように)。それ以外の並び (複数列・結合先の列・並べられない種類は `NotSupported`) は条件に合う行を全部読んでメモリで並べる (空は昇順で後)
-- 読む部品: `Columns` の列 + データ ID の部品を `fields` に書く (`field_name` か `field_alias`)。`$revision` は応答の `revision.val` (fields に書かない)。数が `MaxListFields` を超えたら `NotSupported` (一覧の列を減らすよう案内する。分けて読んで突き合わせない)
+- 読む部品: `Columns` の列 + データ ID の部品を `fields` に書く (`field_name` か `field_alias`)。`$revision` を読むときは `fields` の最後に `{"field_name":"revision"}` を足し、応答の `revision.val` を読む。要素の数 (データ ID の部品と revision も含む。実機は revision も上限に数える) が `MaxListFields` を超えたら `NotSupported` (一覧の列を減らすよう案内する。分けて読んで突き合わせない)
 - **条件が `$id = 値` を and で含み、ほかの条件がメモリで評価できる読み出しは `get_data` で 1 件読む** (詳細の表示。部品の数の上限が無く、表部品・参照データ一覧の値も入る)。読んだ行に条件の全体をメモリで評価してから返す (論理削除・行の条件を落とさない)
 - **`get_data` が `status` = ng のとき、それだけで「無い」にしない** (アクセスキーの誤り・権限なしも ng)。同じアプリに `list_data` を「データ ID の部品 `=` その ID・`limit=1`」で送って確かめる (`DeskNetsConnection.GetDataAsync` → `ExistsAsync`):
   `list_data` が ok で 0 件 → 無い (0 行)・`list_data` も ng → そのエラーを投げる・1 件あった → 元の `get_data` のエラーを投げる。更新・削除の ng のあとの読み直しもここを通る
@@ -370,7 +370,7 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 
 - サーバーに任せた並びの空の位置は AppSuite のもの (実物は昇順で先・降順で後。モックの既定も同じ)。メモリで並べたときは昇順で後 = 条件が正確かどうかで空の位置が変わりうる
 - 並びが 1 列のとき、同じ値の行の順は AppSuite のもの (本体は `$id` の並びを足さない)
-- AppSuite の「含む」は大文字と小文字を区別しない (実物。`=` は区別する)。サーバーに任せた条件はそれに従い、メモリで評価する条件 (or の中など) は区別する
+- 大文字と小文字は、`=` は区別し「含む」は区別しない (実物の AppSuite)。メモリで評価する条件 (or の中など) も同じ規則にそろえてある (区別しない比較は序数の大文字小文字無視 = AppSuite の内部の比べ方と細部が違う可能性はある)
 - 結合 (LinkField) の相手の表は `$id` の値ごとに 1 回ずつ読む (一覧の行の相手が多いと要求が増える)
 - 物理削除は版を確かめない (上の「書き込み」)
 - 無い ID の削除は、実物が成功 (delete_count 1) を返すので、コネクターも成功で終わる (行が無いことは確かめない)
