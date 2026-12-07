@@ -431,3 +431,7 @@ Source/Example/Design/.ide/
 
 # 実機テストの指示書 (接続先の URL を含む。手元だけに置く)
 Docs/DeskNets-Live-Test.md
+
+# Claude Code (個人の設定。共有する設定は .claude/settings.json)
+.claude/settings.local.json
+CLAUDE.local.md

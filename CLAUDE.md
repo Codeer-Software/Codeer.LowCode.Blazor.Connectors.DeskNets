@@ -1,15 +1,20 @@
 # Codeer.LowCode.Blazor.Connectors.DeskNets - Project Guide
 
+引き継ぎの入口は `Docs/Handover.md` (人が最初に読む文書。いまの状態・準備・次にやること)。
+
 ## プロジェクト概要
 
 Codeer.LowCode.Blazor (CLB) のモジュールを desknet's NEO の AppSuite のアプリに結び付けるコネクター。
 NuGet パッケージ `Codeer.LowCode.Blazor.Connectors.DeskNets.Server` / `Codeer.LowCode.Blazor.Connectors.DeskNets` (画面の添付ファイルのフィールド) / `Codeer.LowCode.Blazor.Connectors.DeskNets.Designer` (MIT) として配布する。
 
 - **ターゲット**: .NET 8.0 / C# (Nullable 有効, ImplicitUsings 有効)
-- **本体リポジトリ**: `C:\tfs\codeer\Codeer.LowCode.Blazor` (参照用、直接編集しない)。本体は NuGet パッケージで参照する (データソースのコネクター `IDataSourceConnector` のある版。NetSuite 版と同じ)
-- **作りの手本**: `C:\GitHub\Codeer.LowCode.Blazor.Connectors.Kintone` (プロジェクトの分け方・csproj・モック・テストのハーネス・Example・Designer の結線・添付ファイルのフィールド・テーブル = 親の JSON 配列の列・定義のファイル) と
-  `C:\GitHub\Codeer.LowCode.Blazor.Connectors.Pleasanter` (検索条件を「正確に写せるものだけサーバーに任せ、写せないものは広めに読んでメモリで評価する」作り)。
-  本体のコネクターの口への載せ方 (結線・Example・添付のダウンロードの口) は `C:\GitHub\Codeer.LowCode.Blazor.Connectors.NetSuite` と同じ
+- **本体**: NuGet パッケージ `Codeer.LowCode.Blazor` で参照する (データソースのコネクター `IDataSourceConnector` のある版 = 1.3.76 以降。NetSuite 版と同じ)。ビルドとテストはパッケージだけでできる。
+  本体のソース (社内のリポジトリ `Codeer.LowCode.Blazor`。公開していない) は参照用で、直接編集しない。コネクターの約束 (条件の形・空の値・日時・並び・書き込み) は、マニュアルの「データソースのコネクターを作る」
+  (https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual/blob/main/JP/user_code/data_source_connector.md) にある。本体のソースが手元にあれば `DataIO/Connectors/` の doc コメントが正本
+- **作りの手本** (どれも公開リポ。手元に無ければこのリポの隣に clone して読む): `Codeer.LowCode.Blazor.Connectors.Kintone` (https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.Kintone 。プロジェクトの分け方・csproj・モック・テストのハーネス・Example・Designer の結線・添付ファイルのフィールド・テーブル = 親の JSON 配列の列・定義のファイル) と
+  `Codeer.LowCode.Blazor.Connectors.Pleasanter` (https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.Pleasanter 。検索条件を「正確に写せるものだけサーバーに任せ、写せないものは広めに読んでメモリで評価する」作り)。
+  本体のコネクターの口への載せ方 (結線・Example・添付のダウンロードの口) は `Codeer.LowCode.Blazor.Connectors.NetSuite` (https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.NetSuite) と同じ。
+  結合・集計をメモリで行う部品はコネクターごとの写しで持つ (共通化は先送り)
 - **利用者向けドキュメント**: `Docs/DeskNets.md` / モックは `Docs/DeskNetsMock.md` / サンプルは `Docs/Example.md`
 - **TODO**: `Docs/TODO.md` (これから対応する予定のもの。TODO はこのファイルに置いて Git で管理する)
 - **調査資料**: `Docs/DeskNets-API-Inventory.md` (API 調査) / `Docs/DeskNets-AppSuite-Connector.md` (設計案。外部の調査者の提案で、このリポの決定ではない。採らなかった点は下の「決めてあること」)。
@@ -53,10 +58,12 @@ MSBUILDDISABLENODEREUSE=1 dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.
 ```
 
 実物の desknet's NEO を相手にした結合テスト (`LiveTest`・カテゴリ `DeskNetsLive`) は、環境変数 `DESKNETS_RUN_LIVE=1`・`DESKNETS_TEST_URL` (dneo.cgi の URL)・`DESKNETS_TEST_ACCESS_KEY` があるときだけ接続する (無ければ飛ばす。`DESKNETS_RUN_LIVE=1` で値が無ければ設定不足で失敗)。
-`DESKNETS_LIVE_TRACE=1` で、失敗したテストの出力に応答の本文の先頭を出す (要求の本文・ヘッダーは出さない)。テスト環境と手順は `Docs/DeskNets-Live-Test.md` (Git の管理外)。
+`DESKNETS_LIVE_TRACE=1` で、失敗したテストの出力に応答の本文の先頭を出す (要求の本文・ヘッダーは出さない)。テスト環境と手順は `Docs/DeskNets-Live-Test.md` (接続先の URL を含むので Git の管理外。手元に無ければ前任者から受け取る)。
+追加の実機テスト (`Live/`) は、ほかに `DESKNETS_TEST_LOGIN_ID`・`DESKNETS_TEST_PASSWORD`・`DESKNETS_TEST_ACCESS_KEY_READONLY` / `_NODELETE` / `_FIELDPERM` (/ `_NOAPP`) を使う。準備と項目は `Docs/DeskNets-Live-Test-Extended.md`。
+実機に書いてよいのは、テストが作る `CLB-RUN-<GUID>` の一時行と、P2 のアプリに置いてある `CLB-BULK-0001`〜`1200` だけ (基準行は読むだけ)。`L2` は誤ったパスワードを 1 回送る (同じ実行の `L5` が正しいログインをする。ロックまでの回数の設定は確かめていない)。
 
 `.Designer` と `Example/LowCodeApp.Designer` は WPF なので dotnet CLI ではなく VS の MSBuild でビルドする
-(`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`)。
+(`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`。パスは手元の Visual Studio の版・エディションに合わせる)。
 
 ### GUI テスト (DesignerTest)
 
@@ -97,6 +104,15 @@ dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest --no-build
 - 実物の desknet's NEO (`Live/LiveCaseTest`・カテゴリ `DeskNetsLive`) は、上の `LiveTest` と同じ環境変数のときだけ (無ければ Ignore)。`Example/Design` を一時フォルダに写し、
   実機のアプリを指すモジュール `Live/LiveCase.mod.json` とメニューを足し、写しのメタ情報を実機の get_app から作り直して (`DeskNetsMetadataFile.UpdateAsync`。Example の Web アプリは表の定義をメタ情報のファイルから読む) から起動する。
   基準行は読むだけ。書くのは `CLB-RUN-<GUID>` の一時行だけで、失敗しても後始末 (コネクターで直接削除) する。キー・URL はテストの出力に出さない (サーバーの出力は伏せてから出す)
+
+### リリース (NuGet)
+
+- パッケージは 3 つ (`.Server`・無印・`.Designer`)。版は 3 つの csproj の `<Version>` (0.1.0 を 2026-12-07 に nuget.org へ公開済み。依存は本体 1.3.76・Designer 1.3.76)。次の版はこの上に作る
+- `GeneratePackageOnBuild` なので、Release でビルドすると各プロジェクトの `bin/Release` に nupkg ができる。`.Designer` が WPF なので VS の MSBuild で `-restore -t:Rebuild -p:Configuration=Release -m:1`
+  (0.1.0 は Visual Studio 2026 (18) の MSBuild で作った)。`.Designer` は `.Server` と無印をプロジェクト参照しているので、片方を変えたら `.Designer` も作り直す
+- 公開する前に nuget.org でその版がまだ無いことを確かめる (公開済みの版の番号で作り直さない)。同じ版を手元で作り直したら、NuGet のグローバル パッケージ フォルダの `codeer.lowcode.blazor.connectors.desknets*` を消してから使う
+- `PackageReleaseNotes` は英語で、その版の変更だけを短く書く (前の版の分は消す)
+- コミットの前に、接続先のホスト名・アクセスキー・パスワード・ログイン ID の実物が差分に入っていないことを確かめる (公開リポ)
 
 ## 設計: 本体のデータソースのコネクター (IDataSourceConnector) の実装
 
