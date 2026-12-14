@@ -4,7 +4,7 @@ Codeer.LowCode.Blazor.Connectors.DeskNets の作業を引き継ぐ人が、最�
 
 ## これは何か
 
-Codeer.LowCode.Blazor (CLB) のモジュールを、desknet's NEO の AppSuite のアプリに結び付けるコネクターです。
+Elaphos (旧称 Codeer.LowCode.Blazor・略称 CLB) のモジュールを、desknet's NEO の AppSuite のアプリに結び付けるコネクターです。
 desknet's NEO をデータソースの 1 つとして登録すると、一覧・検索・詳細・保存・集計が AppSuite API での読み書きになります。
 
 | パッケージ | 内容 |

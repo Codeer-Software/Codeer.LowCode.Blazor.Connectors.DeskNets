@@ -1,6 +1,6 @@
 # Codeer.LowCode.Blazor.Connectors.DeskNets
 
-[Codeer.LowCode.Blazor](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual) のモジュールを、desknet's NEO の AppSuite のアプリに結び付けるコネクターです。
+[Elaphos](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual) (NuGet: `Codeer.LowCode.Blazor`) のモジュールを、desknet's NEO の AppSuite のアプリに結び付けるコネクターです。
 
 desknet's NEO をデータソースの 1 つとして登録すると、DB のテーブルと同じ手順で AppSuite のアプリからモジュールを作れます。
 一覧・検索・詳細・保存といったいつもの操作が、そのまま AppSuite のデータの読み書きになります。

@@ -11,7 +11,7 @@ desknet's NEO のモックにつないで、顧客・商品・受注 (表部品�
 | `Design` | デザインのプロジェクト (`app.clprj`)。モジュール `Customer` / `Product` / `PriceHistoryLine` / `Order` / `OrderLine` (desknet's NEO)、`OrdersByCustomer` (見本の画面) と `AppUser` (ログインするユーザー・SQLite) |
 | `Data/main.sql` | ログインするユーザーの表と、最初のユーザー (admin / admin)・desknet's NEO のアカウントでログインするユーザー (山田 太郎) |
 
-.NET 10 の SDK が要ります (デザイナとモックは .NET 8)。CLB のライセンスを登録したマシンで動かします。
+.NET 10 の SDK が要ります (デザイナとモックは .NET 8)。Elaphos のライセンスを登録したマシンで動かします。
 以下のパスは例です。変えるときは、それぞれの設定を同じ値にそろえます。
 
 ## 1. モックを起動する
@@ -124,7 +124,7 @@ DB とデザインの置き場所は `LowCodeApp.Server/appsettings.Development.
 ## ブラウザのテスト
 
 `Source/Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest` は、ここまでの手順を一時フォルダで自動で行い (モック・DB・App.zip・アプリの起動)、ヘッドレスの Chrome で操作します。
-上の手順で作った設定や DB は使いません。Chrome と、CLB のライセンスを登録したマシンが要ります。
+上の手順で作った設定や DB は使いません。Chrome と、Elaphos のライセンスを登録したマシンが要ります。
 
 ```
 cd Source
