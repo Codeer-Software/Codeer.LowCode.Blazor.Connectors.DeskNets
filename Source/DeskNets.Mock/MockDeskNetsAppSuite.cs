@@ -935,7 +935,7 @@ namespace DeskNets.Mock
             if (!long.TryParse(idText, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) throw new MockDeskNetsException(MockErrorNo.InvalidParameter, "id は整数にしてください。", "id");
             var field = app.FindField(fieldId);
             if (field == null || field.Type != MockFieldTypes.Files || field.IsRef) throw new MockDeskNetsException(MockErrorNo.FieldNotFound, "添付ファイルの部品が見つかりません。", "field_id");
-            if (caller.GetFieldPermission(app.Id, (field.Parent ?? field).Id) == MockFieldPermission.None) throw new MockDeskNetsException(MockErrorNo.NoPermission, "この部品の参照権がありません。", "field_id");
+            if (caller.GetFieldPermission(app.Id, (field.Parent ?? field).Id) == MockFieldPermission.None) throw new MockDeskNetsException(MockErrorNo.NoFieldPermission, "この部品の参照権がありません。", "field_id");
             var attachment = app.Records.SelectMany(r => field.Parent == null
                     ? (r.Values.GetValueOrDefault(field.Id) as List<MockAttachment> ?? new())
                     : (r.Values.GetValueOrDefault(field.Parent.Id) as List<StoredRow> ?? new()).SelectMany(row => row.Values.GetValueOrDefault(field.Id) as List<MockAttachment> ?? new()))

@@ -62,7 +62,8 @@ namespace LowCodeApp.Server.Extras
                 chatClientFactory,
                 userId =>
                 {
-                    var dataService = new DataService(userId);
+                    //desknet's NEO のアカウントでログインした人の依頼は、その人のアクセスキーで読む (DeskNetsLogin の UseUserAccess のとき)
+                    var dataService = new DataService(userId, asSignedInUser: true);
                     return Task.FromResult(new ModuleDataAccessScope(dataService.ModuleDataIO, dataService, dataService.DbAccess));
                 },
                 () => AppDesign.Store.GetDesignData(),

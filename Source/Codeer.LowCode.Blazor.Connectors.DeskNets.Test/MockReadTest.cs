@@ -362,9 +362,9 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Test
         {
             _h.Mock.Settings.AcceptHeaderKey = false;
 
-            //キーが届かない = アクセスキーの誤りの ng (エラー番号で種類を決めないので Kind は決め打ちしない)
+            //キーが届かない = アクセスキーの誤りと同じ HTTP 403
             var header = Assert.ThrowsAsync<DeskNetsException>(() => IdsAsync("Customer"))!;
-            Assert.That(header.ErrorNo, Is.EqualTo(MockErrorNo.InvalidAccessKey.ToString(CultureInfo.InvariantCulture)));
+            Assert.That((header.Kind, header.StatusCode), Is.EqualTo((DeskNetsErrorKind.Authentication, (System.Net.HttpStatusCode?)System.Net.HttpStatusCode.Forbidden)));
 
             await using var h = await MockHarness.StartAsync(_h.Mock, MockHarness.DefaultConnectionString() + ";AccessKeyIn=Parameter");
             _h.Mock.ClearRequests();

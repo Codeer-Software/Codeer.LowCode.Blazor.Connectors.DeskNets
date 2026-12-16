@@ -11,15 +11,19 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         Failed,
     }
 
-    /// <summary><see cref="DeskNetsConnection.VerifyAccountAsync"/> の結果。パスワード・アクセスキーは入らない。</summary>
+    /// <summary>
+    /// <see cref="DeskNetsConnection.VerifyAccountAsync"/> / <see cref="DeskNetsConnection.LoginAsync"/> の結果。パスワードは入らない。
+    /// アクセスキーは <see cref="DeskNetsConnection.LoginAsync"/> が成功したときだけ入る。
+    /// </summary>
     public sealed class DeskNetsAccountResult
     {
-        DeskNetsAccountResult(DeskNetsAccountStatus status, string userId, string name, string message)
+        DeskNetsAccountResult(DeskNetsAccountStatus status, string userId, string name, string message, string accessKey)
         {
             Status = status;
             UserId = userId;
             Name = name;
             Message = message;
+            AccessKey = accessKey;
         }
 
         public DeskNetsAccountStatus Status { get; }
@@ -35,8 +39,18 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// <summary>失敗の理由 (ログ用。利用者に見せる文言ではない)。成功なら空。</summary>
         public string Message { get; }
 
-        internal static DeskNetsAccountResult Success(string userId, string name) => new(DeskNetsAccountStatus.Succeeded, userId, name, string.Empty);
-        internal static DeskNetsAccountResult Invalid(string message) => new(DeskNetsAccountStatus.InvalidCredentials, string.Empty, string.Empty, message);
-        internal static DeskNetsAccountResult Fail(string message) => new(DeskNetsAccountStatus.Failed, string.Empty, string.Empty, message);
+        /// <summary>
+        /// desknet's NEO がログインで発行したアクセスキー (<see cref="DeskNetsConnection.LoginAsync"/> が成功したときだけ。それ以外は空)。
+        /// その人として desknet's NEO を操作できる秘密なので、ブラウザへ渡さず、ログに出さない。
+        /// </summary>
+        public string AccessKey { get; }
+
+        //ToString でアクセスキーを出さない
+        public override string ToString() => $"{Status} {UserId} {Message}";
+
+        internal static DeskNetsAccountResult Success(string userId, string name, string accessKey) => new(DeskNetsAccountStatus.Succeeded, userId, name, string.Empty, accessKey);
+        internal static DeskNetsAccountResult Invalid(string message) => new(DeskNetsAccountStatus.InvalidCredentials, string.Empty, string.Empty, message, string.Empty);
+        internal static DeskNetsAccountResult Fail(string message) => new(DeskNetsAccountStatus.Failed, string.Empty, string.Empty, message, string.Empty);
+        internal DeskNetsAccountResult WithoutAccessKey() => new(Status, UserId, Name, Message, string.Empty);
     }
 }

@@ -169,6 +169,12 @@ if (SystemConfig.Instance.UseHotReload)
 }
 
 app.UseCookieAuthentication();
+//desknet's NEO のアカウントでログインした人のアクセスキーを、要求の外で続く処理 (AI チャット) のために控える (DeskNetsLogin の UseUserAccess のとき)
+app.Use(async (context, next) =>
+{
+    await DeskNetsUserAccess.RememberAsync(context);
+    await next();
+});
 
 app.MapRazorPages();
 app.MapControllers();

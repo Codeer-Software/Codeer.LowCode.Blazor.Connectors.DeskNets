@@ -2,6 +2,7 @@ using Codeer.LowCode.Blazor;
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DbAccess;
 using Codeer.LowCode.Blazor.Jobs;
+using Codeer.LowCode.Blazor.Connectors.DeskNets.Server;
 using Microsoft.AspNetCore.Diagnostics;
 using System.Net;
 
@@ -77,10 +78,24 @@ namespace LowCodeApp.Server.Infrastructure
         };
 
         //利用者の操作で普通に起きる失敗 (ログに残すものではない)
-        static bool IsUserFacing(Exception ex) => ex is LowCodeException || DbErrors.IsUniqueViolation(ex);
+        static bool IsUserFacing(Exception ex) => ex is LowCodeException || DbErrors.IsUniqueViolation(ex) || RequiresDeskNetsSignIn(ex);
+
+        //desknet's NEO のアカウントでログインした人のアクセスキーが切れた (DeskNetsLogin の UseUserAccess のとき)。ログインし直してもらう
+        const string DeskNetsSignInMessage = "desknet's NEO のログインの有効期限が切れました。ログアウトして、desknet's NEO のアカウントでログインし直してください。";
+
+        static bool RequiresDeskNetsSignIn(Exception? ex)
+        {
+            for (; ex != null; ex = ex.InnerException)
+            {
+                if (ex is DeskNetsException { RequiresSignIn: true }) return true;
+                if (ex is AggregateException aggregate && aggregate.InnerExceptions.Any(RequiresDeskNetsSignIn)) return true;
+            }
+            return false;
+        }
 
         static string ToClientMessage(Exception ex, HttpContext context)
         {
+            if (RequiresDeskNetsSignIn(ex)) return DeskNetsSignInMessage;
             if (ex is LowCodeException) return ex.Message;
             if (DbErrors.IsUniqueViolation(ex)) return "同じ値のデータが既にあります。";
             if (context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment()) return ex.GetMessages();

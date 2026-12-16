@@ -5,7 +5,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.2.1</Version>
+		<Version>0.2.2</Version>
 		<PackageIcon>IconNuget.png</PackageIcon>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>
@@ -17,7 +17,7 @@
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageReleaseNotes>Updated dependency package versions.</PackageReleaseNotes>
+		<PackageReleaseNotes>Added reading and writing with the access key of the signed-in desknet&apos;s NEO user (DeskNetsConnection.LoginAsync / LogoutAsync / ForUser).</PackageReleaseNotes>
 		<PackageId>Codeer.LowCode.Blazor.Connectors.DeskNets.Server</PackageId>
 	</PropertyGroup>
 

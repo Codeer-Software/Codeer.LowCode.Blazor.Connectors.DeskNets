@@ -201,7 +201,7 @@ Provider=DeskNets;Url=http://localhost:5086/cgi-bin/dneo/dneo.cgi;AccessKey=mock
 
 ### 権限
 
-- アプリの権限 (読む・書く・消す) は利用者ごとです。読み出し (`list_data` / `count_data` / `get_data` / `get_app` / ダウンロード) は読む、`insert_data` / `update_data` は書く、`delete_data` は消すが要ります。無ければ `errorno` 9030
+- アプリの権限 (読む・書く・消す) は利用者ごとです。読み出し (`list_data` / `count_data` / `get_data` / `get_app` / ダウンロード) は読む、`insert_data` / `update_data` は書く、`delete_data` は消すが要ります。無ければ `errorno` -10008
 - 部品の権限 (`fieldPermissions`): `none` は値が `{"error":"unauthorized"}` になりダウンロードも 9030、`read` は `deny_write` が付きます。どちらでも、その部品に値を送ると 9031 です
 - データの `\permissions` (`allow_write`・`allow_delete`) は利用者のアプリの権限です
 
@@ -483,11 +483,12 @@ TestServer で立てると、モックが接続を切ったとき (`DisconnectNe
 
 ## errorno
 
-**全部モックが決めた値で、実物の desknet's NEO の番号とは関係ありません** (見て分かるように 9000 番台にしています)。公式の仕様にエラー番号の一覧はありません。コネクターは errorno に依存しない作りです。テストからは `MockErrorNo` の定数で参照できます。
+**-10008 のほかは全部モックが決めた値で、実物の desknet's NEO の番号とは関係ありません** (見て分かるように 9000 番台にしています)。公式の仕様にエラー番号の一覧はありません。コネクターが種類を見分けるのは -10008 (アクセス権が無い。実物 V9.7 で確かめた番号) だけです。テストからは `MockErrorNo` の定数で参照できます。
+
+アクセスキーが無い・正しくない・期限切れ・ログアウト済みのときは、`status` = ng ではなく、実物と同じ**本文なしの HTTP 403** を返します。
 
 | errorno | `MockErrorNo` | いつ | `errmsgadd` |
 |---|---|---|---|
-| 9001 | `InvalidAccessKey` | アクセスキーが無い・正しくない・期限切れ・ログアウト済み | `access_key` |
 | 9002 | `LoginFailed` | `login` のログイン ID かパスワードが違う | (空) |
 | 9010 | `MissingParameter` | 必須のパラメーターが無い (`action`・`app_id`・`data_id`・`login_id`・`password`・`{{revision}}`・`field_id`・`id`・行の添付に要る表部品のパラメーター) | パラメーター名 |
 | 9011 | `InvalidParameter` | パラメーターの値の誤り (整数でない `offset` / `limit` / `data_id` / `sort_field_id` など・`sort_order`・`load_rel_list`・`fields` の形・並べられない部品・同じ部品に値が 2 つ・読めないファイルのパラメーター名・無い行の番号・`area`・`group_id`・`label_id`) | パラメーター名 |
@@ -496,7 +497,8 @@ TestServer で立てると、モックが接続を切ったとき (`DisconnectNe
 | 9021 | `DataNotFound` | データが無い (`get_data` / `update_data`) | `data_id` |
 | 9022 | `FieldNotFound` | 部品が無い (`fields`・`sort_field_id`・書き込みのキー・表部品の中のキー・ダウンロードの `field_id`) | パラメーター名 |
 | 9023 | `AttachmentNotFound` | ダウンロードの添付ファイルが無い | `id` |
-| 9030 | `NoPermission` | アプリの権限 (読む・書く・消す) が無い・ダウンロードで部品の権限が `none` | `app_id` / `field_id` |
+| -10008 | `NoPermission` | アプリの権限 (読む・書く・消す) が無い (実物と同じ番号) | `app_id` |
+| 9030 | `NoFieldPermission` | ダウンロードで部品の権限が `none` | `field_id` |
 | 9031 | `FieldNotWritable` | 書けない部品・部品の権限のある部品に値を送った | パラメーター名 |
 | 9040 | `RevisionMismatch` | `{{revision}}` がデータの版と違う | `{{revision}}` |
 | 9050 | `InvalidValue` | 部品の値の誤り (書式・選択肢・無い ID・表部品の値・無い添付の削除・表部品の行のデータ ID) | パラメーター名 |

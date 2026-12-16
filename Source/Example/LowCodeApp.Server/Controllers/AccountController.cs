@@ -56,7 +56,8 @@ namespace LowCodeApp.Server.Controllers
             };
 
         //desknet's NEO のアカウントでログイン。desknet's NEO がログイン ID とパスワードを確かめ、返ったユーザー ID (ユーザーシステム ID) でユーザーの行を引いて Cookie を発行する。
-        //パスワードはどこにも残さない。ログインのあとのデータの読み書きは連携用のアクセスキーのまま
+        //パスワードはどこにも残さない。ログインのあとのデータの読み書きは、DeskNetsLogin の UseUserAccess が true ならその人のアクセスキー
+        //(ログインで desknet's NEO が発行したもの。暗号化された Cookie の中に入れる・ログアウトで捨てる)、false なら連携用のアクセスキーのまま
         [HttpPost("login_desknets"), Audit(AuditCategory.Authentication)]
         public async Task<IActionResult> LoginDeskNets(LoginInfo? loginInfo)
         {
@@ -77,7 +78,9 @@ namespace LowCodeApp.Server.Controllers
                 return StatusCode(StatusCodes.Status429TooManyRequests);
             }
 
-            var verified = await connection.VerifyAccountAsync(loginInfo.Id ?? string.Empty, loginInfo.Password ?? string.Empty);
+            var verified = settings.UseUserAccess
+                ? await connection.LoginAsync(loginInfo.Id ?? string.Empty, loginInfo.Password ?? string.Empty)
+                : await connection.VerifyAccountAsync(loginInfo.Id ?? string.Empty, loginInfo.Password ?? string.Empty);
             if (verified.Status == DeskNetsAccountStatus.InvalidCredentials)
             {
                 _audit.Deny($"LoginName={loginInfo.Id}; {verified.Message}");
@@ -91,27 +94,40 @@ namespace LowCodeApp.Server.Controllers
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 
-            var accounts = LoginAccountStore.Create(_dataService.Design.DesignData, _dataService.DbAccess);
-            var account = accounts == null ? null : await accounts.FindByExternalLoginNameAsync(verified.UserId);
-            if (account == null)
+            //発行されたキー (UseUserAccess のとき) は、Cookie に入れられなかったら捨てる
+            var signedIn = false;
+            try
             {
-                await lockout.CancelAttemptAsync(lockName);
-                _audit.Deny($"LoginName={loginInfo.Id}; DeskNetsUserId={verified.UserId}; user_not_registered");
-                return Unauthorized();
-            }
+                var accounts = LoginAccountStore.Create(_dataService.Design.DesignData, _dataService.DbAccess);
+                var account = accounts == null ? null : await accounts.FindByExternalLoginNameAsync(verified.UserId);
+                if (account == null)
+                {
+                    await lockout.CancelAttemptAsync(lockName);
+                    _audit.Deny($"LoginName={loginInfo.Id}; DeskNetsUserId={verified.UserId}; user_not_registered");
+                    return Unauthorized();
+                }
 
-            await lockout.ResetAsync(lockName);
-            _audit.Event.UserId = account.UserId;
-            _audit.Event.Detail += $"; DeskNetsUserId={verified.UserId}";
-            await HttpContext.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                LoginPrincipal.Create(account.UserId, account.DisplayName, DeskNetsProvider, account.SessionStamp),
-                new AuthenticationProperties { IsPersistent = loginInfo.IsPersistent });
-            return Ok();
+                await lockout.ResetAsync(lockName);
+                _audit.Event.UserId = account.UserId;
+                _audit.Event.Detail += $"; DeskNetsUserId={verified.UserId}";
+                //ログインしたままログインし直したときは、前のログインのキーを捨てる
+                await DeskNetsUserAccess.SignOutAsync(HttpContext);
+                var properties = new AuthenticationProperties { IsPersistent = loginInfo.IsPersistent };
+                DeskNetsUserAccess.StoreAccessKey(properties, verified.AccessKey);
+                await HttpContext.SignInAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    LoginPrincipal.Create(account.UserId, account.DisplayName, DeskNetsUserAccess.ProviderName, account.SessionStamp),
+                    properties);
+                signedIn = true;
+                return Ok();
+            }
+            finally
+            {
+                if (!signedIn) await connection.LogoutAsync(verified.AccessKey);
+            }
         }
 
-        //Cookie に入れるログインの方法の名前 (外部 IdP の名前と重ならないもの。ログアウトは Cookie を消すだけ)
-        const string DeskNetsProvider = "DeskNets";
+        const string DeskNetsProvider = DeskNetsUserAccess.ProviderName;
 
         [HttpPost("login"), Audit(AuditCategory.Authentication)]
         public async Task<IActionResult> Login(LoginInfo? loginInfo)
@@ -141,6 +157,8 @@ namespace LowCodeApp.Server.Controllers
             var account = result.Account!;
             _audit.Event.UserId = account.UserId;
 
+            //desknet's NEO のアカウントでログインしたままログインし直したときは、そのキーを捨てる
+            await DeskNetsUserAccess.SignOutAsync(HttpContext);
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 LoginPrincipal.Create(account.UserId, account.DisplayName, sessionStamp: account.SessionStamp),
@@ -183,6 +201,8 @@ namespace LowCodeApp.Server.Controllers
                 if (provider != null) return Ok(new LogoutResult { Redirect = $"/api/account/logout/{provider}" });
             }
 
+            //desknet's NEO のアカウントで入った人の分のアクセスキーを desknet's NEO のログアウトで捨てる
+            await DeskNetsUserAccess.SignOutAsync(HttpContext);
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Ok(new LogoutResult());
         }

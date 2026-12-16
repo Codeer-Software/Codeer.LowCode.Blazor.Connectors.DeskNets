@@ -110,7 +110,7 @@ dotnet test Codeer.LowCode.Blazor.Connectors.DeskNets.SeleniumTest --no-build
 
 ### リリース (NuGet)
 
-- パッケージは 3 つ (`.Server`・無印・`.Designer`)。版は 3 つの csproj の `<Version>` (0.1.0 を 2026-12-07 に nuget.org へ公開済み。依存は本体 1.3.76・Designer 1.3.76)。次の版はこの上に作る
+- パッケージは 3 つ (`.Server`・無印・`.Designer`)。版は 3 つの csproj の `<Version>` (いま `.Server` 0.2.2・無印 / `.Designer` 0.2.1。0.2.1 までは nuget.org へ公開済み)。変わったパッケージだけ上げる
 - `GeneratePackageOnBuild` なので、Release でビルドすると各プロジェクトの `bin/Release` に nupkg ができる。`.Designer` が WPF なので VS の MSBuild で `-restore -t:Rebuild -p:Configuration=Release -m:1`
   (0.1.0 は Visual Studio 2026 (18) の MSBuild で作った)。`.Designer` は `.Server` と無印をプロジェクト参照しているので、片方を変えたら `.Designer` も作り直す
 - 公開する前に nuget.org でその版がまだ無いことを確かめる (公開済みの版の番号で作り直さない)。同じ版を手元で作り直したら、NuGet のグローバル パッケージ フォルダの `codeer.lowcode.blazor.connectors.desknets*` を消してから使う
@@ -163,7 +163,7 @@ Provider=DeskNets;Url=https://example.com/cgi-bin/dneo/dneo.cgi;AccessKey=<ア�
 | 型 | 内容 |
 |---|---|
 | `DeskNetsConnector(DeskNetsConnection connection, DeskNetsMetadataFile? metadataFile = null)` | 本体の `IDataSourceConnector` の実装 (接続 1 つ = データソース 1 つ)。`metadataFile` を渡すと表の定義 (列の契約) をそのファイルから読む (ファイルに無い表は「表が無い」)。null なら表ごとに最初の 1 回 get_app から作る |
-| `static DeskNetsAttachments.GetAttachmentAsync(IDbAccessor db, ModuleDataIO io, DesignData designData, string? moduleName, string? id, string? fieldName, string? attachmentId)` | 添付のフィールドのファイル 1 つを現在の利用者の権限で読む (ホストのダウンロードの Controller が呼ぶ)。`db` は io に渡したアクセサ (コネクターを渡した `DbAccessor`)。読めなければ null (理由は区別しない・例外を投げない) |
+| `static DeskNetsAttachments.GetAttachmentAsync(IDbAccessor db, ModuleDataIO io, DesignData designData, string? moduleName, string? id, string? fieldName, string? attachmentId)` | 添付のフィールドのファイル 1 つを現在の利用者の権限で読む (ホストのダウンロードの Controller が呼ぶ)。`db` は io に渡したアクセサ (コネクターを渡した `DbAccessor`)。読めなければ null (理由は区別しない・例外を投げない。ログインした人のキーが切れたときも null = リンクは download 属性つきで、エラーの本文を返しても利用者に見えないので投げない) |
 | `DeskNetsAttachmentFile` | `GetAttachmentAsync` の結果 (`FileName`・`Content`) |
 | `DeskNetsConnection` | `DeskNetsConnection(DeskNetsConnectionSettings)` / `static List<DeskNetsConnection> FromDataSources(IEnumerable<DataSource>)` (同じ設定には同じ接続) / `Settings` / `VerifyAccountAsync(loginId, password, cancellationToken)` |
 | `DeskNetsConnectionSettings` | `FromDataSource(DataSource)` (desknet's 用でなければ null)・各設定のプロパティ・`ProviderName` |
@@ -326,9 +326,18 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 
 ### desknet's NEO のアカウントでのログイン
 
-- **ライブラリは確認だけ (`DeskNetsConnection.VerifyAccountAsync(loginId, password)`)。Controller・Cookie・利用者の表はホスト (Example)。** 失敗は例外でなく `DeskNetsAccountResult`
-- `dneor` の `login` を 1 回 (送り直さない)。`status` = ok なら発行されたアクセスキーをすぐ `logout` で捨て (失敗しても結果は変えない)、`user_id` と `name` を返す。`status` = ng は InvalidCredentials、通信の失敗などは Failed。
+- **ライブラリはアカウントの確認と、ログインした人のアクセスキーで送る接続まで。Controller・Cookie・利用者の表はホスト (Example)。** 失敗は例外でなく `DeskNetsAccountResult`
+- `VerifyAccountAsync(loginId, password)`: `dneor` の `login` を 1 回 (送り直さない)。`status` = ok なら発行されたアクセスキーをすぐ `logout` で捨て (失敗しても結果は変えない)、`user_id` と `name` を返す。`status` = ng は InvalidCredentials、通信の失敗などは Failed。
   データの読み書きは連携用のアクセスキーのまま
+- **ログインした人の権限で読み書きする (2026-12-16)**: `LoginAsync` は `VerifyAccountAsync` と同じ login を送り、発行されたアクセスキーを捨てずに結果の `AccessKey` で返す (`user_id` が無い応答ならキーを捨てて Failed)。`LogoutAsync(key)` は例外を投げずに捨てる。
+  `ForUser(Func<Task<string?>>)` は接続の写し (HTTP の接続・同時に送る数の枠・定義と部品 ID の控えは共有) を返し、データの読み書き (list / count / get / insert / update / delete / 添付のダウンロード) は送るたびにそのキーで送る。null なら連携用のキー。
+  `get_app` (定義・部品 ID) はいつも連携用のキー (控えを利用者の間で共有するため)。ログインした人のキーが HTTP 401 / 403 で断られたら Authentication の例外 (ログインし直しを求める文言・`DeskNetsException.RequiresSignIn` = true。連携用のキーの誤り・権限なしと見分けてホストが案内を出すため) で、**連携用のキーで送り直さない** (その人の権限で読む設定なのに連携用の利用者の権限で読んだ内容を返さない)。
+  `LoginAsync` は login が ok でもキーが無ければ Failed (成功にすると呼ぶ側が黙って連携用のキーで送る)。
+  Example は `DeskNetsLogin.UseUserAccess` (既定 false) で、キーを Cookie の認証プロパティ (トークン `desknets_access_key`) に入れ、`DataService` が `DeskNetsUserAccess.Apply` で接続を差し替え、ログアウトで `LogoutAsync`。
+  desknet's NEO のログインなのに Cookie にキーが無い (オンにする前のログイン) ときは連携用に落とさず RequiresSignIn の例外。サインインまで行かなかったログイン・ログインし直しの前のログインのキーは捨てる。
+  `ExceptionHandlerUtils` は RequiresSignIn を利用者向けの「ログインし直して」の文言にする (本番でも)。要求の外で動く処理のうち、利用者の依頼で自由に読む AI チャットのエージェントは、その利用者のログインのキーで読む (要求のたびにミドルウェアが `DeskNetsUserAccess.RememberAsync` で利用者 ID → キーをプロセスのメモリに控え、`new DataService(userId, asSignedInUser: true)` が `ApplyRemembered` で使う。ログアウトでは控えを消さない = ログアウト後も動いているジョブは捨てたキーで断られ、連携用のキーで読み続けない。ほかの方法でログインした要求が来たら消す。控えは利用者 ID ごとなので、同じ利用者が別のブラウザに ID / パスワードで入っていると AI チャットは最後の要求の側のキーになる = その利用者が ID / パスワードの画面で元から読める範囲で、権限は広がらない)。アプリが決めた処理 (ジョブ・意味検索の再索引) は連携用のキー。NetSuite の `NetSuiteUserAccess` と同じ形 (ただし Cookie の扱いはホスト)
+- 実物 (V9.7) で確かめた: ログインで発行されたキーで list_data が通る・`logout` の後のキーは HTTP 403 (= ログインし直しの例外)・同じ利用者が 2 回 login するとキーは別で、片方の logout はもう片方に効かない・連携用のキーを閲覧だけの利用者のキーにした接続でも、ログインした人 (書ける利用者) のキーで作成・更新・削除が通り登録者・更新者がその人になる (= 送っているのはログインした人のキー)・逆に連携用が書けるキーでも、閲覧だけの利用者のキーを渡した接続の書き込みは -10008 で断られて連携用へ落ちない・ログアウト後は HTTP 403 で連携用へ落ちない・Example の画面から desknet's NEO のアカウントでログインして一覧を読みログアウトまで。権限の違いはキーごとの確認 (下の「権限」) と同じ仕組み。
+  未確認: ログインで発行されたキーの期限 (コメントの「3 日」は出所未確認)・連携用と別の利用者でログインしたときの登録者・更新者 (テスト環境のパスワードの分かる利用者が連携用と同じ人だけ)
 
 ## 決めてあること (2026-11-27。2026-12-01 に本体のコネクターの口へ載せ替え)
 
@@ -340,7 +349,8 @@ filter に写す葉 (`type` は自動計算のときだけ要るので書かな�
 - **部品の指定のしかた (部品名 / 部品識別子) は設定で書く。** 識別子の有無から推測しない
 - **アプリの選択の画面は作らない。** 対象のアプリは接続文字列の `Apps` (ほかのコネクターと同じ)
 - **保存はレコードごとに確定する。** トランザクションに入らない
-- **連携用のアクセスキー 1 つでつなぐ。** AppSuite が見る権限は連携用の利用者のもの。利用者ごとの認可は CLB (モジュールの権限) が担保する。アクセスキーを使った汎用の API の中継は作らない
+- **連携用のアクセスキー 1 つでつなぐ (既定)。** AppSuite が見る権限は連携用の利用者のもの。利用者ごとの認可は CLB (モジュールの権限) が担保する。アクセスキーを使った汎用の API の中継は作らない。
+  2026-12-16 にユーザーの依頼で「ログインした人のアクセスキーで読み書きする」を選べるようにした (`ForUser`・上の「desknet's NEO のアカウントでのログイン」)
 - **楽観ロックは AppSuite の revision。** 更新は `{{revision}}` で AppSuite が弾く。削除は版を確かめない (本体が削除に版を渡さない)
 - **条件は正確に写せるものだけ AppSuite に任せ、残りはメモリ。** 条件を落として続けない・`keyword` は使わない
 - **集計は行を読んでメモリ。**

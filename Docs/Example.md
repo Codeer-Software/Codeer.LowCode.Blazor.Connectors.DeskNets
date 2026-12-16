@@ -88,7 +88,10 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 
 - アプリ (`AccountController.LoginDeskNets`) は、desknet's NEO (モック) にそのログイン ID とパスワードで入れるかを確かめ、desknet's NEO のユーザーの ID (モックの山田 太郎は `2`) で `AppUser` の desknet's NEO ユーザー ID の列 (`desknets_user_id`) を引いてログインさせます
 - `AppUser` に行が無いユーザー (モックの `suzuki`) と、パスワードの違うユーザーはログインできません
-- ログインのあとのデータの読み書きは、接続文字列のアクセスキーのままです (desknet's NEO の更新者は連携用の利用者になります)
+- ログインのあとのデータの読み書きは、既定では接続文字列のアクセスキーのままです (desknet's NEO の更新者は連携用の利用者になります)。
+  `appsettings.json` の `DeskNetsLogin` の `UseUserAccess` を `true` にすると、ログインした人のアクセスキー (ログインのときに desknet's NEO が発行したもの) で読み書きします。
+  キーは暗号化された認証 Cookie の中に入れ (`Infrastructure/DeskNetsUserAccess.cs`)、ログアウトのときに desknet's NEO のログアウトで捨てます。AI チャットのエージェントも、依頼した人のアクセスキーで読みます。ID / パスワードでログインした admin と、ジョブ・意味検索の再索引 (アプリが決めた処理) は、連携用のアクセスキーのままです。
+  オンにする前に desknet's NEO のアカウントでログインしていた人は、ログインし直すまで読み書きがエラーになります
 - 設定は `appsettings.json` の `DeskNetsLogin` (`DataSourceName` = 確かめる desknet's NEO のデータソース)。`DataSourceName` を空にすると、チェックボックスは出ません
 - 失敗が続いたログイン ID は、ID / パスワードのログインと同じ設定 (`LoginLockout`) でロックします
 

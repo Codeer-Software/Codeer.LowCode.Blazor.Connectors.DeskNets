@@ -41,6 +41,14 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
         /// <summary>応答の status が ng だったか (desknet's NEO が要求を受け付けて断った)。</summary>
         public bool IsStatusNg { get; internal init; }
 
+        /// <summary>
+        /// ログインした人のアクセスキー (<see cref="DeskNetsConnection.ForUser"/>) が使えず、その人がアプリにログインし直す必要がある
+        /// (desknet's NEO がキーを断った = 期限切れ・desknet's NEO でのログアウト)。<see cref="Kind"/> は <see cref="DeskNetsErrorKind.Authentication"/>。
+        /// アプリはこれを見て、利用者にログインし直しを案内する (連携用のキーの誤り・権限なしの Authentication と見分けるため)。
+        /// ホストがキーを渡せないとき (ログインのキーが無い) に自分で投げる例外にも付けてよい。
+        /// </summary>
+        public bool RequiresSignIn { get; init; }
+
         public DeskNetsException(string message, DeskNetsErrorKind kind = DeskNetsErrorKind.NotSupported, Exception? innerException = null)
             : base(message, innerException)
         {
@@ -59,6 +67,6 @@ namespace Codeer.LowCode.Blazor.Connectors.DeskNets.Server
 
         /// <summary>同じ応答の情報のまま、メッセージだけ変える。</summary>
         internal DeskNetsException WithMessage(string message, DeskNetsErrorKind? kind = null)
-            => new(message, kind ?? Kind, StatusCode, ErrorNo, ErrorMessage, ErrorMessageAdd, this) { IsStatusNg = IsStatusNg };
+            => new(message, kind ?? Kind, StatusCode, ErrorNo, ErrorMessage, ErrorMessageAdd, this) { IsStatusNg = IsStatusNg, RequiresSignIn = RequiresSignIn };
     }
 }

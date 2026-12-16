@@ -108,6 +108,11 @@ namespace DeskNets.Mock
     /// status = ng の応答にする例外 (モックの中だけで使う)。HTTP は 200 で返す。
     /// errorno は公式の仕様に無いので <see cref="MockErrorNo"/> のモックが決めた値を使う。
     /// </summary>
+    /// <summary>アクセスキーが無い・正しくない・期限切れ・ログアウト済み。実物 (V9.7) と同じく本文なしの HTTP 403 で返す。</summary>
+    sealed class MockForbiddenException : Exception
+    {
+    }
+
     sealed class MockDeskNetsException : Exception
     {
         public MockDeskNetsException(int errorNo, string message, string? errMsgAdd = null) : base(message)
@@ -126,8 +131,6 @@ namespace DeskNets.Mock
     /// </summary>
     public static class MockErrorNo
     {
-        /// <summary>アクセスキーが無い・正しくない・期限切れ・ログアウト済み。</summary>
-        public const int InvalidAccessKey = 9001;
         /// <summary>ログイン ID かパスワードが違う。</summary>
         public const int LoginFailed = 9002;
         /// <summary>必須のパラメーターが無い (errmsgadd = パラメーター名)。</summary>
@@ -144,8 +147,10 @@ namespace DeskNets.Mock
         public const int FieldNotFound = 9022;
         /// <summary>添付ファイルが無い (ダウンロード)。</summary>
         public const int AttachmentNotFound = 9023;
-        /// <summary>アプリケーションの権限 (読む・書く・消す) が無い。</summary>
-        public const int NoPermission = 9030;
+        /// <summary>アプリケーションの権限 (読む・書く・消す) が無い。これだけは実物 (V9.7) で確かめた番号 (W10008)。</summary>
+        public const int NoPermission = -10008;
+        /// <summary>部品の参照権が無い部品を名指しした。</summary>
+        public const int NoFieldPermission = 9030;
         /// <summary>書けない部品 (読み込み専用・システム・参照・自動計算・部品の権限) に値を送った (errmsgadd = パラメーター名)。</summary>
         public const int FieldNotWritable = 9031;
         /// <summary>{{revision}} の版がデータの版と違う (errmsgadd = "{{revision}}")。</summary>

@@ -976,6 +976,10 @@ namespace DeskNets.Mock
                 {
                     return (Ng(e.ErrorNo, e.Message, e.ErrMsgAdd), false);
                 }
+                catch (MockForbiddenException)
+                {
+                    return (new MockResponse { Status = 403, Body = string.Empty, ContentType = "text/html" }, false);
+                }
             }
         }
 
@@ -1047,7 +1051,7 @@ namespace DeskNets.Mock
         MockUser Authenticate(MockRecordedRequest recorded)
         {
             var key = recorded.AccessKey;
-            if (key == null) throw new MockDeskNetsException(MockErrorNo.InvalidAccessKey, "アクセスキーを指定してください。", "access_key");
+            if (key == null) throw new MockForbiddenException();
             var user = Users.FirstOrDefault(e => e.AccessKeys.Contains(key));
             if (user != null) return user;
             if (_issuedKeys.TryGetValue(key, out var issued))
@@ -1055,7 +1059,7 @@ namespace DeskNets.Mock
                 if (issued.ExpiresAt > Now && Users.FirstOrDefault(e => e.Id == issued.UserId) is { } u) return u;
                 _issuedKeys.Remove(key);
             }
-            throw new MockDeskNetsException(MockErrorNo.InvalidAccessKey, "アクセスキーが正しくないか、有効期限が切れています。", "access_key");
+            throw new MockForbiddenException();
         }
 
         MockResponse Login(Params p)
